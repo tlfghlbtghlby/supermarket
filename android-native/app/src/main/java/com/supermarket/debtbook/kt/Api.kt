@@ -1,0 +1,211 @@
+package com.supermarket.debtbook.kt
+
+import android.content.Context
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+class ApiException(val http: Int, val pg: String?, message: String) : Exception(message) {
+    /** خطأ دائم: إعادة المحاولة لن تفيد (صلاحية/قيد/بيانات خاطئة) */
+    val permanent: Boolean get() = http in 400..499 && http != 401 && http != 408 && http != 429
+}
+
+class AuthException(message: String) : Exception(message)
+
+private class Raw(val code: Int, val body: String, val headers: Headers)
+
+class Api(ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("auth", Context.MODE_PRIVATE)
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+    private val refreshLock = Mutex()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val _uid = MutableStateFlow(prefs.getString("uid", null))
+    val uidFlow: StateFlow<String?> = _uid
+    val userId: String? get() = _uid.value
+
+    /** فرق الساعة بين الخادم والجهاز (لمنع التلاعب بتاريخ الجهاز في الاشتراك) */
+    var serverOffsetMs: Long
+        get() = prefs.getLong("offset", 0L)
+        set(v) { prefs.edit().putLong("offset", v).apply() }
+
+    fun serverNow(): Long = System.currentTimeMillis() + serverOffsetMs
+
+    private fun saveSession(o: JsonObject) {
+        val access = o.s("access_token")
+        val refresh = o.s("refresh_token")
+        val expiresIn = o.d("expires_in")?.toLong() ?: 3600L
+        val uid = (o["user"] as? JsonObject)?.s("id") ?: _uid.value ?: ""
+        prefs.edit()
+            .putString("access", access)
+            .putString("refresh", refresh)
+            .putLong("exp", System.currentTimeMillis() / 1000 + expiresIn)
+            .putString("uid", uid)
+            .apply()
+        _uid.value = uid
+    }
+
+    private fun clearSession() {
+        prefs.edit().clear().apply()
+        _uid.value = null
+    }
+
+    private suspend fun raw(req: Request): Raw = withContext(Dispatchers.IO) {
+        http.newCall(req).execute().use { r -> Raw(r.code, r.body?.string() ?: "", r.headers) }
+    }
+
+    private fun base(path: String) = Request.Builder().url(Config.URL + path).header("apikey", Config.KEY)
+
+    private fun body(o: JsonObject) = o.toString().toRequestBody("application/json".toMediaType())
+
+    private fun errorOf(r: Raw): ApiException {
+        val j = try { json.parseToJsonElement(r.body).jsonObject } catch (e: Exception) { null }
+        val pg = j?.sn("code")
+        val msg = j?.sn("message") ?: j?.sn("msg") ?: j?.sn("error_description") ?: "خطأ ${r.code}"
+        return ApiException(r.code, pg ?: j?.sn("error_code"), msg)
+    }
+
+    // ---------- الحساب ----------
+
+    suspend fun signIn(email: String, password: String) {
+        val r = raw(
+            base("/auth/v1/token?grant_type=password")
+                .post(body(buildJsonObject { put("email", email); put("password", password) })).build()
+        )
+        if (r.code != 200) throw errorOf(r)
+        saveSession(json.parseToJsonElement(r.body).jsonObject)
+    }
+
+    suspend fun signUp(email: String, password: String, storeName: String, ownerName: String) {
+        val r = raw(
+            base("/auth/v1/signup").post(
+                body(buildJsonObject {
+                    put("email", email)
+                    put("password", password)
+                    put("data", buildJsonObject { put("store_name", storeName); put("owner_name", ownerName) })
+                })
+            ).build()
+        )
+        if (r.code !in 200..299) throw errorOf(r)
+        val o = json.parseToJsonElement(r.body).jsonObject
+        if (o.s("access_token").isEmpty()) throw AuthException("تعذر إكمال إنشاء الحساب، حاول مرة أخرى")
+        saveSession(o)
+    }
+
+    suspend fun signOut() {
+        val tok = prefs.getString("access", null)
+        clearSession()
+        if (tok != null) {
+            try {
+                raw(base("/auth/v1/logout").header("Authorization", "Bearer $tok").post("{}".toRequestBody("application/json".toMediaType())).build())
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private suspend fun refresh(): Boolean = refreshLock.withLock {
+        val rt = prefs.getString("refresh", null) ?: return false
+        val r = raw(
+            base("/auth/v1/token?grant_type=refresh_token")
+                .post(body(buildJsonObject { put("refresh_token", rt) })).build()
+        )
+        when {
+            r.code == 200 -> { saveSession(json.parseToJsonElement(r.body).jsonObject); true }
+            r.code == 400 || r.code == 401 || r.code == 403 -> { clearSession(); false }
+            else -> throw IOException("refresh failed ${r.code}")
+        }
+    }
+
+    private suspend fun freshToken(): String {
+        val exp = prefs.getLong("exp", 0L)
+        if (prefs.getString("access", null) == null) throw AuthException("انتهت الجلسة، سجّل الدخول من جديد")
+        if (exp - System.currentTimeMillis() / 1000 < 60) {
+            if (!refresh()) throw AuthException("انتهت الجلسة، سجّل الدخول من جديد")
+        }
+        return prefs.getString("access", null) ?: throw AuthException("انتهت الجلسة، سجّل الدخول من جديد")
+    }
+
+    suspend fun accessTokenOrNull(): String? = try { freshToken() } catch (e: AuthException) { null }
+
+    private suspend fun authed(build: (String) -> Request): Raw {
+        var r = raw(build(freshToken()))
+        if (r.code == 401) {
+            if (!refresh()) throw AuthException("انتهت الجلسة، سجّل الدخول من جديد")
+            r = raw(build(freshToken()))
+        }
+        if (r.code !in 200..299) throw errorOf(r)
+        return r
+    }
+
+    // ---------- البيانات ----------
+
+    suspend fun select(table: String, params: List<Pair<String, String>>): Pair<JsonArray, Headers> {
+        val url = "${Config.URL}/rest/v1/$table".toHttpUrl().newBuilder().apply {
+            params.forEach { addQueryParameter(it.first, it.second) }
+        }.build()
+        val r = authed { tok ->
+            Request.Builder().url(url).header("apikey", Config.KEY).header("Authorization", "Bearer $tok").get().build()
+        }
+        return json.parseToJsonElement(r.body).jsonArray to r.headers
+    }
+
+    /** إضافة آمنة للتكرار: إن وُجد الصف مسبقاً يُتجاهل */
+    suspend fun insert(table: String, row: JsonObject) {
+        val url = "${Config.URL}/rest/v1/$table".toHttpUrl().newBuilder().addQueryParameter("on_conflict", "id").build()
+        authed { tok ->
+            Request.Builder().url(url).header("apikey", Config.KEY).header("Authorization", "Bearer $tok")
+                .header("Prefer", "resolution=ignore-duplicates,return=minimal").post(body(row)).build()
+        }
+    }
+
+    suspend fun patch(table: String, keyCol: String, key: String, changes: JsonObject) {
+        val url = "${Config.URL}/rest/v1/$table".toHttpUrl().newBuilder().addQueryParameter(keyCol, "eq.$key").build()
+        val r = authed { tok ->
+            Request.Builder().url(url).header("apikey", Config.KEY).header("Authorization", "Bearer $tok")
+                .header("Prefer", "return=representation").patch(body(changes)).build()
+        }
+        // لا صفوف معدّلة = رفضتها قواعد الوصول (مثلاً الاشتراك منتهٍ)
+        if (json.parseToJsonElement(r.body).jsonArray.isEmpty()) {
+            throw ApiException(403, "42501", "تعذر حفظ التعديل")
+        }
+    }
+
+    fun realtimeUrl(): String = Config.URL.replace("https://", "wss://") + "/realtime/v1/websocket?apikey=${Config.KEY}&vsn=1.0.0"
+}
+
+fun friendlyError(e: Throwable): String = when (e) {
+    is ReadOnlyException -> e.message ?: "التطبيق بوضع المعاينة فقط"
+    is AuthException -> e.message ?: "انتهت الجلسة"
+    is IOException -> "لا يوجد اتصال بالإنترنت"
+    is ApiException -> when {
+        e.pg == "invalid_credentials" || e.message?.contains("Invalid login", true) == true -> "رقم الهاتف أو كلمة المرور غير صحيحة"
+        e.pg == "user_already_exists" || e.message?.contains("already", true) == true -> "هذا الرقم مسجل مسبقاً، سجّل الدخول بدلاً من ذلك"
+        e.pg == "weak_password" || e.message?.contains("at least", true) == true -> "كلمة المرور قصيرة، استخدم 6 أحرف على الأقل"
+        e.pg == "over_request_rate_limit" || e.http == 429 -> "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة"
+        e.pg == "42501" || e.http == 403 -> "لا يمكن الحفظ حالياً، تأكد أن الاشتراك فعّال"
+        else -> "حدث خطأ غير متوقع، حاول مرة أخرى"
+    }
+    else -> "حدث خطأ غير متوقع، حاول مرة أخرى"
+}

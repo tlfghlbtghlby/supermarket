@@ -6,6 +6,9 @@ name: Build Android APK
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'android-native/**'
+      - '.github/workflows/build-android-native.yml'
   workflow_dispatch:
 
 concurrency:

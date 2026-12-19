@@ -10,3 +10,7 @@ coverage/
 # Capacitor (يُولَّد في CI)
 android/
 assets/
+
+# Native Android
+android-native/.gradle/
+android-native/local.properties
