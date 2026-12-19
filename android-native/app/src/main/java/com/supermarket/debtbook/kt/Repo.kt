@@ -10,6 +10,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE shop ADD COLUMN telegramLinked INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE shop ADD COLUMN telegramOwner TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE shop ADD COLUMN telegramAlerts INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 class ReadOnlyException : Exception("انتهت فترة الاشتراك، التطبيق بوضع المعاينة فقط حتى يتم التجديد")
 
 class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) {
@@ -117,6 +125,24 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         engine.onLocalWrite()
     }
 
+    suspend fun setTelegramAlerts(on: Boolean) {
+        ensureWritable()
+        val owner = uid()
+        db.withTransaction {
+            val cur = dao.shop() ?: return@withTransaction
+            dao.putShop(cur.copy(telegramAlerts = on))
+            enqueue("shops", owner, "PATCH", buildJsonObject { put("enable_telegram_alerts", on) })
+        }
+        engine.onLocalWrite()
+    }
+
+    suspend fun telegramLinkCode(): String = api.fn("telegram", buildJsonObject { put("action", "link_code") }).s("code")
+
+    suspend fun telegramUnlink() {
+        api.fn("telegram", buildJsonObject { put("action", "unlink") })
+        engine.kick(true)
+    }
+
     suspend fun updateShop(storeName: String, currency: String, strict: Boolean, whatsappMessage: String) {
         ensureWritable()
         val owner = uid()
@@ -142,7 +168,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         api = Api(this)
-        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").build()
+        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2).build()
         engine = SyncEngine(this, api, db)
         repo = Repo(db, api, engine)
         realtime = RealtimeTrigger(api) { engine.kick() }

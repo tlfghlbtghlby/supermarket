@@ -192,6 +192,15 @@ class Api(ctx: Context) {
         }
     }
 
+    /** استدعاء وظيفة على الخادم بصلاحيات المستخدم */
+    suspend fun fn(name: String, payload: JsonObject): JsonObject {
+        val r = authed { tok ->
+            Request.Builder().url("${Config.URL}/functions/v1/$name").header("apikey", Config.KEY)
+                .header("Authorization", "Bearer $tok").post(body(payload)).build()
+        }
+        return json.parseToJsonElement(r.body).jsonObject
+    }
+
     fun realtimeUrl(): String = Config.URL.replace("https://", "wss://") + "/realtime/v1/websocket?apikey=${Config.KEY}&vsn=1.0.0"
 }
 

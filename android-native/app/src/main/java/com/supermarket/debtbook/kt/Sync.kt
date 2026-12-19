@@ -130,13 +130,26 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
             val body = json.parseToJsonElement(op.payload).jsonObject
             try {
                 when (op.op) {
-                    "INSERT" -> api.insert(op.tbl, body)
+                    "INSERT" -> {
+                        api.insert(op.tbl, body)
+                        if (op.tbl == "transactions") notifyTelegram(op.rowId)
+                    }
                     else -> api.patch(op.tbl, if (op.tbl == "shops") "owner_id" else "id", op.rowId, body)
                 }
                 dao.deleteOp(op.seq)
             } catch (e: ApiException) {
                 if (e.permanent) dao.markFailed(op.seq, e.pg ?: e.http.toString()) else throw e
             }
+        }
+    }
+
+    private suspend fun notifyTelegram(txId: String) {
+        try {
+            val sh = dao.shop()
+            if (sh != null && sh.telegramLinked && sh.telegramAlerts) {
+                api.fn("telegram", buildJsonObject { put("action", "notify"); put("tx_id", txId) })
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -177,6 +190,9 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                 address = r.s("address"), currency = r.s("currency").ifEmpty { "دينار عراقي" },
                 whatsappMessage = r.s("whatsapp_message"), strictCreditLimit = r.b("strict_credit_limit"),
                 shopCode = r.s("shop_code"),
+                telegramLinked = r.s("telegram_chat_id").isNotEmpty(),
+                telegramOwner = r.s("telegram_owner_name"),
+                telegramAlerts = r.b("enable_telegram_alerts"),
             )
         )
     }

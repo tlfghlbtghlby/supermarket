@@ -1,5 +1,6 @@
 package com.supermarket.debtbook.kt
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Embedded
@@ -52,6 +53,9 @@ data class ShopE(
     val whatsappMessage: String = "",
     val strictCreditLimit: Boolean = false,
     val shopCode: String = "",
+    @ColumnInfo(defaultValue = "0") val telegramLinked: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val telegramOwner: String = "",
+    @ColumnInfo(defaultValue = "0") val telegramAlerts: Boolean = false,
 )
 
 @Entity(tableName = "outbox")
@@ -191,7 +195,7 @@ interface AppDao {
 
 @Database(
     entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {

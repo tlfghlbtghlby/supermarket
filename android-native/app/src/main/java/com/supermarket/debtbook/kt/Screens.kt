@@ -574,6 +574,7 @@ private fun SettingsTab(vm: AppVm, onTrash: () -> Unit) {
 
         HorizontalDivider()
         LicenseCard(vm)
+        TelegramCard(vm)
         OutlinedButton(onClick = onTrash, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Delete, null); Text(" سلة المحذوفات") }
         OutlinedButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
     }

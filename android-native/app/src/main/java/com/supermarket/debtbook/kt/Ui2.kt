@@ -147,3 +147,53 @@ fun LicenseCard(vm: AppVm) {
         }
     }
 }
+
+@Composable
+fun TelegramCard(vm: AppVm) {
+    val shop by vm.shop.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    var code by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val linked = shop?.telegramLinked == true
+    androidx.compose.runtime.LaunchedEffect(code, linked) {
+        if (code != null && !linked) {
+            repeat(40) { kotlinx.coroutines.delay(3000); vm.forceSync() }
+        }
+        if (linked) code = null
+    }
+    Card(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("تنبيهات تلغرام", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (linked) {
+                Text("مربوط" + (shop?.telegramOwner?.takeIf { it.isNotBlank() }?.let { " بحساب $it" } ?: ""), color = Color(0xFF16A34A))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Switch(shop?.telegramAlerts == true, { vm.run { vm.repo.setTelegramAlerts(it) } })
+                    Text("  إرسال إشعار عند كل دين أو دفعة")
+                }
+                OutlinedButton(onClick = { vm.run { vm.repo.telegramUnlink() } }, modifier = Modifier.fillMaxWidth()) { Text("إلغاء الربط") }
+            } else if (code == null) {
+                Text("اربط تلغرام ليصلك إشعار فوري بكل دين أو دفعة تُسجَّل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(
+                    onClick = { busy = true; vm.run(onDone = { busy = false }) { code = vm.repo.telegramLinkCode() } },
+                    enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                ) { Text("ربط تلغرام") }
+            } else {
+                Text("اضغط الزر لفتح البوت وأرسل له الرمز (صالح 10 دقائق):", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    code ?: "", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
+                )
+                Button(
+                    onClick = {
+                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/deptstbot?start=$code"))) } catch (e: Exception) { vm.say("تعذر فتح تلغرام") }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("فتح البوت") }
+                Text("بعد الإرسال سيظهر الربط هنا تلقائياً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
