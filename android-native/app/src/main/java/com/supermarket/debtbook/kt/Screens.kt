@@ -177,7 +177,7 @@ private fun HomeTab(vm: AppVm, onOpen: (String) -> Unit) {
             ) {
                 Column {
                     Text("إجمالي الديون على الزبائن", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
-                    Text("${fmtMoney(total)} $cur", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                    Text("${fmtMoney(total)} $cur", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     Text("مسدَّد اليوم: ${fmtMoney(paid)} $cur", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
                 }
             }

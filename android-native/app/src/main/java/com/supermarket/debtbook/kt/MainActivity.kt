@@ -45,6 +45,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -135,7 +138,7 @@ fun AppTheme(mode: String, content: @Composable () -> Unit) {
             surfaceVariant = Color(0xFFE3EEEC), onSurfaceVariant = Color(0xFF3F4F4C),
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
 }
 
 sealed interface Route {
@@ -288,4 +291,23 @@ fun AuthScreen(vm: AppVm) {
             }
         }
     }
+}
+
+private val AppFont = FontFamily(
+    Font(R.font.plex_regular, FontWeight.Normal),
+    Font(R.font.plex_medium, FontWeight.Medium),
+    Font(R.font.plex_bold, FontWeight.Bold),
+)
+
+private val AppTypography: Typography = Typography().let { t ->
+    Typography(
+        displayLarge = t.displayLarge.copy(fontFamily = AppFont), displayMedium = t.displayMedium.copy(fontFamily = AppFont),
+        displaySmall = t.displaySmall.copy(fontFamily = AppFont), headlineLarge = t.headlineLarge.copy(fontFamily = AppFont),
+        headlineMedium = t.headlineMedium.copy(fontFamily = AppFont), headlineSmall = t.headlineSmall.copy(fontFamily = AppFont),
+        titleLarge = t.titleLarge.copy(fontFamily = AppFont), titleMedium = t.titleMedium.copy(fontFamily = AppFont),
+        titleSmall = t.titleSmall.copy(fontFamily = AppFont), bodyLarge = t.bodyLarge.copy(fontFamily = AppFont),
+        bodyMedium = t.bodyMedium.copy(fontFamily = AppFont), bodySmall = t.bodySmall.copy(fontFamily = AppFont),
+        labelLarge = t.labelLarge.copy(fontFamily = AppFont), labelMedium = t.labelMedium.copy(fontFamily = AppFont),
+        labelSmall = t.labelSmall.copy(fontFamily = AppFont),
+    )
 }

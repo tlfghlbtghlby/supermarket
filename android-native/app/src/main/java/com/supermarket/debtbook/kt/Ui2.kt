@@ -128,7 +128,7 @@ fun LicenseCard(vm: AppVm) {
             Text("الاشتراك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("رمز حسابك (أعطه عند التفعيل أو التجديد)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                code, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary,
+                code, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
             )
             if (lic.known) {
