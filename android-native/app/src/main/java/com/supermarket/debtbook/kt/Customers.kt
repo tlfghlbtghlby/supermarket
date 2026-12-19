@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -350,6 +351,7 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 title = { Text(e.name) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
                 actions = {
+                    IconButton(onClick = { vm.run { vm.printStatement(e, txs, balance); vm.say("تمت الطباعة") } }) { Icon(Icons.Default.Print, "طباعة") }
                     IconButton(onClick = { guard { dialog = "edit" } }) { Icon(Icons.Default.Edit, "تعديل") }
                     IconButton(onClick = { guard { dialog = if (ps.bool(K.PW_DEL_CUSTOMER) && vm.prefs.hasPassword("customer")) "trashpw" else "trash" } }) { Icon(Icons.Default.Delete, "نقل إلى السلة") }
                 },

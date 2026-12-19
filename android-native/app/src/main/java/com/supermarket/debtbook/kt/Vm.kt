@@ -82,6 +82,48 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun forceSync() = engine.kick(true)
 
+    private fun ctx() = getApplication<Application>()
+
+    private fun widthPx() = if (ps.value.str(K.PRINTER_TYPE, "58") == "80") Printer.WIDTH_80 else Printer.WIDTH_58
+
+    private suspend fun printBitmap(b: android.graphics.Bitmap) {
+        val addr = ps.value.str(K.PRINTER_ADDR)
+        if (addr.isEmpty()) throw IllegalStateException("اختر الطابعة أولاً من الإعدادات")
+        Printer.print(ctx(), addr, b, ps.value.bool(K.BATCH_PRINT))
+    }
+
+    suspend fun printTest() {
+        val sh = shop.value
+        printBitmap(Printer.renderReceipt(sh?.storeName ?: "المحل", "طباعة تجريبية", listOf(ReceiptLine("الحالة", "الطابعة تعمل ✓")), "", widthPx(), ps.value.bool(K.FIX_ORIENTATION)))
+    }
+
+    /** وصل حركة زبون */
+    suspend fun printCustomerTx(tx: TxE, balanceAfter: Double, customer: String) {
+        val sh = shop.value
+        val cur = currencyLabel(sh?.currency ?: "")
+        val lines = listOf(
+            ReceiptLine("الزبون", customer, true),
+            ReceiptLine("النوع", if (tx.type == "DEBT") "دين" else "تسديد"),
+            ReceiptLine("المبلغ", "${fmtMoney(tx.amount)} $cur", true),
+            ReceiptLine("الرصيد بعد الحركة", "${fmtMoney(balanceAfter)} $cur", true),
+            ReceiptLine("التاريخ", fmtDateTime(tx.occurredAt)),
+        ) + (if (tx.notes.isNotBlank()) listOf(ReceiptLine("ملاحظة", tx.notes)) else emptyList())
+        val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
+        printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "شكراً لكم", widthPx(), ps.value.bool(K.FIX_ORIENTATION)))
+    }
+
+    /** كشف حساب زبون */
+    suspend fun printStatement(d: DebtorE, txs: List<TxE>, balance: Double) {
+        val sh = shop.value
+        val cur = currencyLabel(sh?.currency ?: "")
+        val lines = ArrayList<ReceiptLine>()
+        lines += ReceiptLine("الزبون", d.name, true)
+        txs.take(25).forEach { lines += ReceiptLine(fmtDate(it.occurredAt) + (if (it.type == "DEBT") " دين" else " تسديد"), fmtMoney(it.amount)) }
+        lines += ReceiptLine("الرصيد المستحق", "${fmtMoney(balance)} $cur", true)
+        val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
+        printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "", widthPx(), ps.value.bool(K.FIX_ORIENTATION)))
+    }
+
     /** يسجّل حركة للزبون ثم يرسل الرسالة حسب الإعدادات */
     suspend fun addDebtorTxWithMessage(debtorId: String, type: String, amount: Double, method: String, desc: String, notes: String) {
         val row = debtors.value.firstOrNull { it.id == debtorId }
@@ -94,6 +136,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val tpl = p.str(if (type == "DEBT") K.MSG_DEBT else K.MSG_PAY).ifBlank { if (type == "DEBT") DEF_MSG_DEBT else DEF_MSG_PAY }
         val text = fillTemplate(tpl, d.name, sh?.storeName ?: "", amount, currencyLabel(sh?.currency ?: ""), after, before, p.bool(K.SHOW_PREV_DEBT, true))
         pendingMessage.tryEmit(Triple(d.phone, text, d.id))
+        if (p.bool(K.PRINT_AFTER_ADD) && p.str(K.PRINTER_ADDR).isNotEmpty()) {
+            val t = dao.txOfDebtorOnce(debtorId).firstOrNull()
+            if (t != null) try { printCustomerTx(t, after, d.name) } catch (e: Exception) { say("تعذرت الطباعة: " + friendlyError(e)) }
+        }
     }
     val pendingMessage = MutableSharedFlow<Triple<String, String, String>>(extraBufferCapacity = 4)
 

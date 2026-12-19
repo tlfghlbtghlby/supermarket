@@ -192,6 +192,9 @@ interface AppDao {
     @Query("SELECT * FROM transactions WHERE debtorId = :id AND deletedAt IS NULL ORDER BY occurredAt DESC")
     fun txOfDebtor(id: String): Flow<List<TxE>>
 
+    @Query("SELECT * FROM transactions WHERE debtorId = :id AND deletedAt IS NULL ORDER BY createdAt DESC LIMIT 1")
+    suspend fun txOfDebtorOnce(id: String): List<TxE>
+
     @Query("SELECT * FROM transactions WHERE debtorId = :id AND deletedAt IS NOT NULL")
     suspend fun trashedTxOf(id: String): List<TxE>
 

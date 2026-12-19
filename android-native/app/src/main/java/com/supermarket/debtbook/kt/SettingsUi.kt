@@ -428,7 +428,33 @@ private fun InvoicePhonePage(vm: AppVm, onBack: () -> Unit) {
 
 @Composable
 private fun PrinterPage(vm: AppVm, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val ps by vm.ps.collectAsStateWithLifecycle()
+    var devices by remember { mutableStateOf(Printer.bonded(ctx)) }
+    var busy by remember { mutableStateOf(false) }
+    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { devices = Printer.bonded(ctx) }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 31 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            perm.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+    }
+    val width = ps.str(K.PRINTER_TYPE, "58")
     SubScreen("الطابعة", onBack) {
-        Text("سيتم ربط الطابعات الحرارية (بلوتوث ESC/POS) في التحديث القادم من هذه الصفحة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("اقرن الطابعة أولاً من إعدادات البلوتوث في هاتفك، ثم اخترها هنا.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(width == "58", { vm.prefs.set(K.PRINTER_TYPE, "58") }, label = { Text("طابعة 58 مم") })
+            FilterChip(width == "80", { vm.prefs.set(K.PRINTER_TYPE, "80") }, label = { Text("طابعة 80 مم") })
+        }
+        if (devices.isEmpty()) Text("لا توجد أجهزة مقرونة. اقرن الطابعة ثم ارجع.", color = MaterialTheme.colorScheme.error)
+        devices.forEach { d ->
+            @Suppress("MissingPermission")
+            val name = try { d.name ?: d.address } catch (e: SecurityException) { d.address }
+            SettingNav(Icons.Default.Print, name, if (ps.str(K.PRINTER_ADDR) == d.address) "المحددة الآن" else d.address, if (ps.str(K.PRINTER_ADDR) == d.address) Green else Teal) {
+                vm.prefs.set(K.PRINTER_ADDR, d.address); vm.prefs.set(K.PRINTER_NAME, name); vm.say("تم اختيار الطابعة")
+            }
+        }
+        if (ps.str(K.PRINTER_ADDR).isNotEmpty()) {
+            Button(enabled = !busy, onClick = { busy = true; vm.run(onDone = { busy = false }) { try { vm.printTest() } finally { busy = false } } }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("طباعة تجريبية") }
+        }
+        OutlinedButton(onClick = { devices = Printer.bonded(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("تحديث القائمة") }
     }
 }
