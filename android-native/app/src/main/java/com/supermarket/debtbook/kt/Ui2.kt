@@ -1,5 +1,8 @@
 package com.supermarket.debtbook.kt
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
