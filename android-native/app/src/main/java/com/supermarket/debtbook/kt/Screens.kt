@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,11 +83,11 @@ private fun methodLabel(m: String) = METHODS.firstOrNull { it.first == m }?.seco
 @Composable
 private fun StatusBanner(vm: AppVm) {
     val lic by vm.license.collectAsStateWithLifecycle()
-    val sync by vm.sync.collectAsStateWithLifecycle()
-    val pending by vm.pending.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val code = vm.shop.collectAsStateWithLifecycle().value?.shopCode ?: ""
     Column(Modifier.fillMaxWidth()) {
         if (lic.known && !lic.active) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { renewIntent(ctx, code) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Warning, null, tint = DebtRed)
                 Text(
                     "  انتهى الاشتراك. التطبيق بوضع المعاينة فقط، تواصل معنا للتجديد",
@@ -95,25 +100,15 @@ private fun StatusBanner(vm: AppVm) {
                 color = DebtRed, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        val text = when {
-            sync.running -> "جارٍ المزامنة…"
-            sync.offline && pending > 0 -> "بدون إنترنت، $pending عملية محفوظة على الجهاز وستُرسل تلقائياً"
-            sync.offline -> "بدون إنترنت، يعمل التطبيق من بيانات الجهاز"
-            sync.error != null -> sync.error ?: ""
-            pending > 0 -> "$pending عملية بانتظار الإرسال"
-            sync.lastSyncAt != null -> "تمت المزامنة ✓"
-            else -> ""
-        }
-        if (text.isNotEmpty()) {
-            Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
-        }
     }
 }
 
 @Composable
 fun TabsScreen(vm: AppVm, onOpen: (String) -> Unit, onTrash: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
+    val shopName = vm.shop.collectAsStateWithLifecycle().value?.storeName?.ifBlank { null } ?: "دفتر الديون"
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Default.Home, null) }, label = { Text("الرئيسية") })
@@ -123,6 +118,7 @@ fun TabsScreen(vm: AppVm, onOpen: (String) -> Unit, onTrash: () -> Unit) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            AppHeader(vm, when (tab) { 0 -> shopName; 1 -> "الزبائن"; else -> "الإعدادات" })
             StatusBanner(vm)
             Box(Modifier.weight(1f)) {
                 when (tab) {
@@ -137,7 +133,7 @@ fun TabsScreen(vm: AppVm, onOpen: (String) -> Unit, onTrash: () -> Unit) {
 
 @Composable
 private fun StatCard(title: String, value: String, color: Color, modifier: Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+    Card(modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(12.dp)) {
             Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
@@ -153,7 +149,8 @@ private fun TxLine(row: TxRow, cur: String, onClick: (() -> Unit)? = null) {
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Avatar(row.debtorName ?: "")
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(row.debtorName ?: "", fontWeight = FontWeight.Medium)
             Text(
                 listOf(if (isDebt) "دين" else "دفعة", methodLabel(t.paymentMethod), fmtDateTime(t.occurredAt)).filter { it.isNotEmpty() }.joinToString(" • "),
@@ -174,16 +171,20 @@ private fun HomeTab(vm: AppVm, onOpen: (String) -> Unit) {
     val total = debtors.sumOf { if (it.balance > 0) it.balance else 0.0 }
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Text(shop?.storeName?.ifBlank { "دفتر الديون" } ?: "دفتر الديون", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold)
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatCard("إجمالي الديون", "${fmtMoney(total)} $cur", DebtRed, Modifier.weight(1f))
-                StatCard("مسدَّد اليوم", "${fmtMoney(paid)} $cur", PaidGreen, Modifier.weight(1f))
+            Box(
+                Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(26.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF0F766E), Color(0xFF14B8A6)))).padding(20.dp),
+            ) {
+                Column {
+                    Text("إجمالي الديون على الزبائن", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
+                    Text("${fmtMoney(total)} $cur", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                    Text("مسدَّد اليوم: ${fmtMoney(paid)} $cur", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                }
             }
-            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard("عدد الزبائن", "${debtors.size}", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                StatCard("عليهم دين", "${debtors.count { it.balance > 0 }}", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                StatCard("عليهم دين", "${debtors.count { it.balance > 0 }}", DebtRed, Modifier.weight(1f))
+                StatCard("تجاوزوا الحد", "${debtors.count { it.overLimit }}", DebtRed, Modifier.weight(1f))
             }
         }
         item { Text("آخر الحركات", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -251,7 +252,8 @@ private fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
                 if (list.isEmpty()) item { Text("لا يوجد زبائن مطابقون", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(list, key = { it.id }) { d ->
                     Row(Modifier.fillMaxWidth().clickable { onOpen(d.id) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Avatar(d.name)
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(d.name, fontWeight = FontWeight.Medium)
                             if (d.phone.isNotBlank()) Text(d.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -571,13 +573,7 @@ private fun SettingsTab(vm: AppVm, onTrash: () -> Unit) {
         Button(onClick = { vm.forceSync() }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Refresh, null); Text(" مزامنة الآن") }
 
         HorizontalDivider()
-        if (lic.known) {
-            Text(
-                if (lic.active) "الاشتراك فعّال" + (lic.daysLeft?.let { " — يتبقى $it يوم" } ?: "") else "انتهى الاشتراك",
-                color = if (lic.active) PaidGreen else DebtRed,
-            )
-        }
-        shop?.shopCode?.takeIf { it.isNotBlank() }?.let { Text("رمز المحل: $it", style = MaterialTheme.typography.bodySmall) }
+        LicenseCard(vm)
         OutlinedButton(onClick = onTrash, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Delete, null); Text(" سلة المحذوفات") }
         OutlinedButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
     }
