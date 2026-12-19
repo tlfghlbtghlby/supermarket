@@ -41,7 +41,20 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val sync = engine.state
     val license = engine.license
 
-    val theme = MutableStateFlow(ui.getString("theme", "system") ?: "system")
+    val prefs = a.prefs
+    val ps = prefs.state
+    val suppliers = dao.supplierRows().hot(emptyList())
+    val recentSupplierTx = dao.recentSupplierTx().hot(emptyList())
+    val trashedSuppliers = dao.trashedSuppliers().hot(emptyList())
+    val trashedSupplierTx = dao.trashedSupplierTx().hot(emptyList())
+    private val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toString()
+    val custTxToday = dao.txCountSince(dayStart).hot(0)
+    val supTxToday = dao.supplierTxCountSince(dayStart).hot(0)
+    val unlocked = MutableStateFlow(false)
+    fun supplierFlow(id: String) = dao.supplierFlow(id)
+    fun txOfSupplier(id: String) = dao.txOfSupplier(id)
+
+    val theme = MutableStateFlow(ui.getString("theme", "dark") ?: "dark")
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
 
@@ -68,6 +81,21 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun forceSync() = engine.kick(true)
+
+    /** يسجّل حركة للزبون ثم يرسل الرسالة حسب الإعدادات */
+    suspend fun addDebtorTxWithMessage(debtorId: String, type: String, amount: Double, method: String, desc: String, notes: String) {
+        val row = debtors.value.firstOrNull { it.id == debtorId }
+        val before = row?.balance ?: 0.0
+        repo.addTx(debtorId, type, amount, method, desc, notes)
+        val d = dao.debtor(debtorId) ?: return
+        val sh = shop.value
+        val p = ps.value
+        val after = if (type == "DEBT") before + amount else before - amount
+        val tpl = p.str(if (type == "DEBT") K.MSG_DEBT else K.MSG_PAY).ifBlank { if (type == "DEBT") DEF_MSG_DEBT else DEF_MSG_PAY }
+        val text = fillTemplate(tpl, d.name, sh?.storeName ?: "", amount, currencyLabel(sh?.currency ?: ""), after, before, p.bool(K.SHOW_PREV_DEBT, true))
+        pendingMessage.tryEmit(Triple(d.phone, text, d.id))
+    }
+    val pendingMessage = MutableSharedFlow<Triple<String, String, String>>(extraBufferCapacity = 4)
 
     suspend fun login(id: String, pw: String) {
         api.signIn(authEmail(id), pw)

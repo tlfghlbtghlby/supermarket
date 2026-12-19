@@ -64,6 +64,7 @@ class Api(ctx: Context) {
             .putLong("exp", System.currentTimeMillis() / 1000 + expiresIn)
             .putString("uid", uid)
             .apply()
+        (o["user"] as? JsonObject)?.s("email")?.takeIf { it.isNotEmpty() }?.let { prefs.edit().putString("email", it).apply() }
         _uid.value = uid
     }
 
@@ -112,6 +113,20 @@ class Api(ctx: Context) {
         val o = json.parseToJsonElement(r.body).jsonObject
         if (o.s("access_token").isEmpty()) throw AuthException("تعذر إكمال إنشاء الحساب، حاول مرة أخرى")
         saveSession(o)
+    }
+
+    val email: String? get() = prefs.getString("email", null)
+
+    /** تغيير كلمة المرور بعد التحقق من الحالية */
+    suspend fun changePassword(current: String, newPw: String) {
+        val em = email ?: throw AuthException("سجّل الدخول من جديد ثم أعد المحاولة")
+        val chk = raw(base("/auth/v1/token?grant_type=password").post(body(buildJsonObject { put("email", em); put("password", current) })).build())
+        if (chk.code != 200) throw AuthException("كلمة المرور الحالية غير صحيحة")
+        saveSession(json.parseToJsonElement(chk.body).jsonObject)
+        authed { tok ->
+            Request.Builder().url("${Config.URL}/auth/v1/user").header("apikey", Config.KEY).header("Authorization", "Bearer $tok")
+                .put(body(buildJsonObject { put("password", newPw) })).build()
+        }
     }
 
     suspend fun signOut() {

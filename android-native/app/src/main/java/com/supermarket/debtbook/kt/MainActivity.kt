@@ -47,6 +47,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.material3.Icon
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -77,14 +79,17 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var ticker: Job? = null
+    private var stoppedAt = 0L
+    private var lockVm: AppVm? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val vm: AppVm = viewModel()
-            val theme by vm.theme.collectAsStateWithLifecycle()
-            AppTheme(theme) {
+            lockVm = vm
+            val ps by vm.ps.collectAsStateWithLifecycle()
+            AppTheme(ps.bool(K.DARK, true), ps.str(K.FONT, "tajawal")) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         Root(vm)
@@ -97,6 +102,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val app = application as App
+        if (stoppedAt != 0L && System.currentTimeMillis() - stoppedAt > 15_000) lockVm?.unlocked?.value = false
         if (app.api.userId != null) {
             app.realtime.start()
             app.engine.kick()
@@ -111,61 +117,91 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        stoppedAt = System.currentTimeMillis()
         ticker?.cancel()
         (application as App).realtime.stop()
     }
 }
 
 @Composable
-fun AppTheme(mode: String, content: @Composable () -> Unit) {
-    val dark = when (mode) {
-        "dark" -> true
-        "light" -> false
-        else -> isSystemInDarkTheme()
-    }
+fun AppTheme(dark: Boolean, font: String, content: @Composable () -> Unit) {
     val scheme = if (dark) {
         darkColorScheme(
-            primary = Color(0xFF2DD4BF), onPrimary = Color(0xFF00201C),
-            primaryContainer = Color(0xFF134E4A), onPrimaryContainer = Color(0xFFCCFBF1),
-            background = Color(0xFF0B1211), surface = Color(0xFF0B1211),
-            surfaceVariant = Color(0xFF1B2927), onSurfaceVariant = Color(0xFFB8C7C4),
+            primary = Color(0xFF3B82F6), onPrimary = Color.White,
+            primaryContainer = Color(0xFF1E3A8A), onPrimaryContainer = Color(0xFFDBEAFE),
+            background = Color(0xFF0B0D14), onBackground = Color(0xFFE6E9F2),
+            surface = Color(0xFF111522), onSurface = Color(0xFFE6E9F2),
+            surfaceVariant = Color(0xFF181D2B), onSurfaceVariant = Color(0xFF9AA4B8),
+            outline = Color(0xFF2A3350), error = Color(0xFFEF4444),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF0F766E), onPrimary = Color.White,
-            primaryContainer = Color(0xFFCCFBF1), onPrimaryContainer = Color(0xFF042F2E),
-            background = Color(0xFFF6FAF9), surface = Color(0xFFF6FAF9),
-            surfaceVariant = Color(0xFFE3EEEC), onSurfaceVariant = Color(0xFF3F4F4C),
+            primary = Color(0xFF2563EB), onPrimary = Color.White,
+            primaryContainer = Color(0xFFDBEAFE), onPrimaryContainer = Color(0xFF1E3A8A),
+            background = Color(0xFFF4F6FB), surface = Color.White,
+            surfaceVariant = Color(0xFFE9EDF7), onSurfaceVariant = Color(0xFF4A5468),
+            outline = Color(0xFFC5CCDD),
         )
     }
-    MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
+    MaterialTheme(colorScheme = scheme, typography = typographyFor(font), content = content)
 }
 
-sealed interface Route {
-    data object Tabs : Route
-    data class Debtor(val id: String) : Route
-    data object Trash : Route
-}
 
 @Composable
 fun Root(vm: AppVm) {
     val uid by vm.uid.collectAsStateWithLifecycle()
+    val ps by vm.ps.collectAsStateWithLifecycle()
+    val unlocked by vm.unlocked.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        vm.pendingMessage.collect { (phone, text, _) ->
+            if (phone.isNotBlank() && (vm.ps.value.bool(K.WA_ENABLED, true) || vm.ps.value.bool(K.SMS_ENABLED))) sendMessage(ctx, vm.ps.value, phone, text)
+        }
+    }
+    val locked = uid != null && ps.bool(K.APP_LOCK) && !unlocked
     Box(Modifier.fillMaxSize()) {
-        if (uid == null) AuthScreen(vm) else MainShell(vm)
+        if (uid == null) AuthScreen(vm) else if (locked) LockScreen(vm) else MainShell(vm)
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }
 }
 
 @Composable
+fun LockScreen(vm: AppVm) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) vm.unlocked.value = true
+    }
+    fun ask() {
+        val km = ctx.getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!km.isDeviceSecure) { vm.unlocked.value = true; return }
+        @Suppress("DEPRECATION")
+        val i = km.createConfirmDeviceCredentialIntent("فتح التطبيق", "أدخل رقم القفل أو البصمة")
+        if (i != null) launcher.launch(i) else vm.unlocked.value = true
+    }
+    LaunchedEffect(Unit) { ask() }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.Lock, null, tint = Blue, modifier = Modifier.size(72.dp))
+        Text("التطبيق مقفل", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+        Button(onClick = { ask() }) { Text("فتح القفل") }
+    }
+}
+
+@Composable
 fun MainShell(vm: AppVm) {
-    var stack by remember { mutableStateOf<List<Route>>(listOf(Route.Tabs)) }
-    BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
+    var stack by remember { mutableStateOf<List<Route>>(listOf(Route.Main(0))) }
+    val pop = { stack = stack.dropLast(1) }
+    val push = { r: Route -> stack = stack + r }
+    BackHandler(enabled = stack.size > 1) { pop() }
     when (val r = stack.last()) {
-        Route.Tabs -> TabsScreen(vm, onOpen = { stack = stack + Route.Debtor(it) }, onTrash = { stack = stack + Route.Trash })
-        is Route.Debtor -> DebtorScreen(vm, r.id) { stack = stack.dropLast(1) }
-        Route.Trash -> TrashScreen(vm) { stack = stack.dropLast(1) }
+        is Route.Main -> MainScreen(vm, r.tab, push)
+        is Route.Debtor -> DebtorScreen(vm, r.id, pop)
+        is Route.Supplier -> SupplierScreen(vm, r.id, pop)
+        is Route.AllTx -> TxListScreen(vm, r.suppliers, pop, push)
+        Route.Settings -> SettingsScreen(vm, pop, push)
+        is Route.Trash -> TrashScreen(vm, r.kind, pop)
+        is Route.Page -> SettingsPage(vm, r.key, pop)
     }
 }
 
@@ -293,21 +329,36 @@ fun AuthScreen(vm: AppVm) {
     }
 }
 
-private val AppFont = FontFamily(
-    Font(R.font.plex_regular, FontWeight.Normal),
-    Font(R.font.plex_medium, FontWeight.Medium),
-    Font(R.font.plex_bold, FontWeight.Bold),
-)
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun familyFor(font: String): FontFamily = when (font) {
+    "rubik" -> FontFamily(
+        Font(R.font.rubik, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+        Font(R.font.rubik, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+        Font(R.font.rubik, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    )
+    "notokufi" -> FontFamily(
+        Font(R.font.notokufi, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+        Font(R.font.notokufi, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+        Font(R.font.notokufi, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    )
+    else -> FontFamily(
+        Font(R.font.tajawal_regular, FontWeight.Normal),
+        Font(R.font.tajawal_medium, FontWeight.Medium),
+        Font(R.font.tajawal_bold, FontWeight.Bold),
+    )
+}
 
-private val AppTypography: Typography = Typography().let { t ->
-    Typography(
-        displayLarge = t.displayLarge.copy(fontFamily = AppFont), displayMedium = t.displayMedium.copy(fontFamily = AppFont),
-        displaySmall = t.displaySmall.copy(fontFamily = AppFont), headlineLarge = t.headlineLarge.copy(fontFamily = AppFont),
-        headlineMedium = t.headlineMedium.copy(fontFamily = AppFont), headlineSmall = t.headlineSmall.copy(fontFamily = AppFont),
-        titleLarge = t.titleLarge.copy(fontFamily = AppFont), titleMedium = t.titleMedium.copy(fontFamily = AppFont),
-        titleSmall = t.titleSmall.copy(fontFamily = AppFont), bodyLarge = t.bodyLarge.copy(fontFamily = AppFont),
-        bodyMedium = t.bodyMedium.copy(fontFamily = AppFont), bodySmall = t.bodySmall.copy(fontFamily = AppFont),
-        labelLarge = t.labelLarge.copy(fontFamily = AppFont), labelMedium = t.labelMedium.copy(fontFamily = AppFont),
-        labelSmall = t.labelSmall.copy(fontFamily = AppFont),
+private fun typographyFor(font: String): Typography {
+    val f = familyFor(font)
+    val t = Typography()
+    return Typography(
+        displayLarge = t.displayLarge.copy(fontFamily = f), displayMedium = t.displayMedium.copy(fontFamily = f),
+        displaySmall = t.displaySmall.copy(fontFamily = f), headlineLarge = t.headlineLarge.copy(fontFamily = f),
+        headlineMedium = t.headlineMedium.copy(fontFamily = f), headlineSmall = t.headlineSmall.copy(fontFamily = f),
+        titleLarge = t.titleLarge.copy(fontFamily = f), titleMedium = t.titleMedium.copy(fontFamily = f),
+        titleSmall = t.titleSmall.copy(fontFamily = f), bodyLarge = t.bodyLarge.copy(fontFamily = f),
+        bodyMedium = t.bodyMedium.copy(fontFamily = f), bodySmall = t.bodySmall.copy(fontFamily = f),
+        labelLarge = t.labelLarge.copy(fontFamily = f), labelMedium = t.labelMedium.copy(fontFamily = f),
+        labelSmall = t.labelSmall.copy(fontFamily = f),
     )
 }

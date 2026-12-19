@@ -163,6 +163,28 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                     notes = it.s("notes"), creditLimit = it.d("credit_limit"),
                     createdAt = normTs(it.s("created_at")) ?: nowIso(),
                     updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
+                    phone2 = it.s("phone2"),
+                )
+            })
+        }
+        pullTable("suppliers") { rows, skip ->
+            dao.putSuppliers(rows.filter { it.s("id") !in skip }.map {
+                SupplierE(
+                    id = it.s("id"), name = it.s("name"), companyName = it.s("company_name"), phone = it.s("phone"),
+                    phone2 = it.s("phone2"), category = it.s("category"), notes = it.s("notes"), creditLimit = it.d("credit_limit"),
+                    createdAt = normTs(it.s("created_at")) ?: nowIso(),
+                    updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
+                )
+            })
+        }
+        pullTable("supplier_transactions") { rows, skip ->
+            dao.putSupplierTxs(rows.filter { it.s("id") !in skip }.map {
+                SupplierTxE(
+                    id = it.s("id"), supplierId = it.s("supplier_id"), type = it.s("type"), amount = it.d("amount") ?: 0.0,
+                    occurredAt = normTs(it.s("occurred_at")) ?: nowIso(), description = it.s("description"),
+                    notes = it.s("notes"), paymentMethod = it.s("payment_method"), invoiceNumber = it.s("invoice_number"),
+                    createdAt = normTs(it.s("created_at")) ?: nowIso(),
+                    updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
                 )
             })
         }
@@ -226,6 +248,8 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
         val cutoff = Instant.now().minus(Config.TRASH_DAYS, ChronoUnit.DAYS).toString()
         dao.purgeTx(cutoff)
         dao.purgeDebtors(cutoff)
+        dao.purgeSupplierTx(cutoff)
+        dao.purgeSuppliers(cutoff)
     }
 
     // ---------- الاشتراك ----------
@@ -282,7 +306,7 @@ class RealtimeTrigger(private val api: Api, private val onChange: () -> Unit) {
                     val req = Request.Builder().url(api.realtimeUrl()).build()
                     ws = api.http.newWebSocket(req, object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
-                            val tables = listOf("debtors", "transactions", "shops")
+                            val tables = listOf("debtors", "transactions", "shops", "suppliers", "supplier_transactions")
                             val join = buildJsonObject {
                                 put("topic", "realtime:public")
                                 put("event", "phx_join")

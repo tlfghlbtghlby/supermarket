@@ -24,6 +24,7 @@ data class DebtorE(
     val createdAt: String,
     val updatedAt: String? = null,
     val deletedAt: String? = null,
+    @ColumnInfo(defaultValue = "''") val phone2: String = "",
 )
 
 @Entity(tableName = "transactions", indices = [Index("debtorId")])
@@ -41,6 +42,70 @@ data class TxE(
     val updatedAt: String? = null,
     val deletedAt: String? = null,
 )
+
+@Entity(tableName = "suppliers")
+data class SupplierE(
+    @PrimaryKey val id: String,
+    val name: String,
+    val companyName: String = "",
+    val phone: String = "",
+    val phone2: String = "",
+    val category: String = "",
+    val notes: String = "",
+    val creditLimit: Double? = null,
+    val createdAt: String,
+    val updatedAt: String? = null,
+    val deletedAt: String? = null,
+)
+
+@Entity(tableName = "supplier_transactions", indices = [Index("supplierId")])
+data class SupplierTxE(
+    @PrimaryKey val id: String,
+    val supplierId: String,
+    val type: String,
+    val amount: Double,
+    val occurredAt: String,
+    val description: String = "",
+    val notes: String = "",
+    val paymentMethod: String = "",
+    val invoiceNumber: String = "",
+    val createdAt: String,
+    val updatedAt: String? = null,
+    val deletedAt: String? = null,
+)
+
+data class SupplierRow(
+    val id: String,
+    val name: String,
+    val companyName: String,
+    val phone: String,
+    val phone2: String,
+    val category: String,
+    val notes: String,
+    val creditLimit: Double?,
+    val createdAt: String,
+    val totalBills: Double,
+    val totalPaid: Double,
+    val lastActivity: String?,
+) {
+    val balance: Double get() = totalBills - totalPaid
+}
+
+data class SupplierTxRow(
+    @Embedded val tx: SupplierTxE,
+    val supplierName: String?,
+    val balanceAfter: Double = 0.0,
+)
+
+const val SUPPLIER_ROWS = """
+SELECT s.id AS id, s.name AS name, s.companyName AS companyName, s.phone AS phone, s.phone2 AS phone2,
+  s.category AS category, s.notes AS notes, s.creditLimit AS creditLimit, s.createdAt AS createdAt,
+  COALESCE(SUM(CASE WHEN t.type='SUPPLY_BILL' THEN t.amount END), 0) AS totalBills,
+  COALESCE(SUM(CASE WHEN t.type='SUPPLY_PAYMENT' THEN t.amount END), 0) AS totalPaid,
+  MAX(t.occurredAt) AS lastActivity
+FROM suppliers s LEFT JOIN supplier_transactions t ON t.supplierId = s.id AND t.deletedAt IS NULL
+WHERE s.deletedAt IS NULL GROUP BY s.id
+"""
 
 @Entity(tableName = "shop")
 data class ShopE(
@@ -88,6 +153,7 @@ data class DebtorRow(
 data class TxRow(
     @Embedded val tx: TxE,
     val debtorName: String?,
+    val balanceAfter: Double = 0.0,
 )
 
 const val DEBTOR_ROWS = """
@@ -144,10 +210,10 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putTxs(l: List<TxE>)
 
-    @Query("SELECT t.*, d.name AS debtorName FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NULL AND d.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 60")
+    @Query("SELECT t.*, d.name AS debtorName, (SELECT COALESCE(SUM(CASE WHEN x.type='DEBT' THEN x.amount ELSE -x.amount END),0) FROM transactions x WHERE x.debtorId=t.debtorId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NULL AND d.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 200")
     fun recentTx(): Flow<List<TxRow>>
 
-    @Query("SELECT t.*, d.name AS debtorName FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NOT NULL AND (d.deletedAt IS NULL) ORDER BY t.deletedAt DESC")
+    @Query("SELECT t.*, d.name AS debtorName, (SELECT COALESCE(SUM(CASE WHEN x.type='DEBT' THEN x.amount ELSE -x.amount END),0) FROM transactions x WHERE x.debtorId=t.debtorId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NOT NULL AND (d.deletedAt IS NULL) ORDER BY t.deletedAt DESC")
     fun trashedTx(): Flow<List<TxRow>>
 
     @Query("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type = 'PAYMENT' AND deletedAt IS NULL AND occurredAt >= :from")
@@ -191,11 +257,84 @@ interface AppDao {
 
     @Query("DELETE FROM debtors WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
     suspend fun purgeDebtors(cutoff: String)
+
+    // ---- الموردون ----
+    @Query(SUPPLIER_ROWS)
+    fun supplierRows(): Flow<List<SupplierRow>>
+
+    @Query("SELECT * FROM suppliers WHERE id = :id")
+    fun supplierFlow(id: String): Flow<SupplierE?>
+
+    @Query("SELECT * FROM suppliers WHERE id = :id")
+    suspend fun supplier(id: String): SupplierE?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSupplier(s: SupplierE)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSuppliers(l: List<SupplierE>)
+
+    @Query("UPDATE suppliers SET deletedAt = :ts WHERE id = :id")
+    suspend fun setSupplierDeleted(id: String, ts: String?)
+
+    @Query("SELECT * FROM suppliers WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun trashedSuppliers(): Flow<List<SupplierE>>
+
+    @Query("SELECT * FROM supplier_transactions WHERE supplierId = :id AND deletedAt IS NULL ORDER BY occurredAt DESC")
+    fun txOfSupplier(id: String): Flow<List<SupplierTxE>>
+
+    @Query("SELECT * FROM supplier_transactions WHERE supplierId = :id AND deletedAt IS NOT NULL")
+    suspend fun trashedSupplierTxOf(id: String): List<SupplierTxE>
+
+    @Query("UPDATE supplier_transactions SET deletedAt = :ts WHERE supplierId = :id AND deletedAt IS NULL")
+    suspend fun trashAllSupplierTxOf(id: String, ts: String)
+
+    @Query("UPDATE supplier_transactions SET deletedAt = NULL WHERE id IN (:ids)")
+    suspend fun restoreSupplierTxIds(ids: List<String>)
+
+    @Query("UPDATE supplier_transactions SET deletedAt = :ts WHERE id = :id")
+    suspend fun setSupplierTxDeleted(id: String, ts: String?)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSupplierTx(t: SupplierTxE)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSupplierTxs(l: List<SupplierTxE>)
+
+    @Query("SELECT t.*, s.name AS supplierName, (SELECT COALESCE(SUM(CASE WHEN x.type='SUPPLY_BILL' THEN x.amount ELSE -x.amount END),0) FROM supplier_transactions x WHERE x.supplierId=t.supplierId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM supplier_transactions t LEFT JOIN suppliers s ON s.id = t.supplierId WHERE t.deletedAt IS NULL AND s.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 200")
+    fun recentSupplierTx(): Flow<List<SupplierTxRow>>
+
+    @Query("SELECT t.*, s.name AS supplierName, (SELECT COALESCE(SUM(CASE WHEN x.type='SUPPLY_BILL' THEN x.amount ELSE -x.amount END),0) FROM supplier_transactions x WHERE x.supplierId=t.supplierId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM supplier_transactions t LEFT JOIN suppliers s ON s.id = t.supplierId WHERE t.deletedAt IS NOT NULL AND s.deletedAt IS NULL ORDER BY t.deletedAt DESC")
+    fun trashedSupplierTx(): Flow<List<SupplierTxRow>>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND occurredAt >= :from")
+    fun txCountSince(from: String): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM supplier_transactions WHERE deletedAt IS NULL AND occurredAt >= :from")
+    fun supplierTxCountSince(from: String): Flow<Int>
+
+    @Query("DELETE FROM supplier_transactions WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun purgeSupplierTx(cutoff: String)
+
+    @Query("DELETE FROM suppliers WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun purgeSuppliers(cutoff: String)
+
+    @Query("SELECT * FROM transactions ORDER BY occurredAt")
+    suspend fun allTx(): List<TxE>
+
+    @Query("SELECT * FROM debtors")
+    suspend fun allDebtors(): List<DebtorE>
+
+    @Query("SELECT * FROM suppliers")
+    suspend fun allSuppliers(): List<SupplierE>
+
+    @Query("SELECT * FROM supplier_transactions ORDER BY occurredAt")
+    suspend fun allSupplierTx(): List<SupplierTxE>
 }
 
 @Database(
-    entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class],
-    version = 2,
+    entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class, SupplierE::class, SupplierTxE::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
