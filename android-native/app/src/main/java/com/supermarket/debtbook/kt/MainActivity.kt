@@ -1,6 +1,27 @@
 package com.supermarket.debtbook.kt
 
 import android.os.Bundle
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -153,13 +174,14 @@ fun AuthScreen(vm: AppVm) {
     var pw2 by remember { mutableStateOf("") }
     var store by remember { mutableStateOf("") }
     var owner by remember { mutableStateOf("") }
+    var showPw by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun submit() {
         err = null
-        if (id.isBlank() || pw.isBlank()) { err = "أدخل رقم الهاتف وكلمة المرور"; return }
+        if (id.isBlank() || pw.isBlank()) { err = "أدخل رقم الهاتف أو البريد وكلمة المرور"; return }
         if (register) {
             if (store.isBlank()) { err = "أدخل اسم المحل"; return }
             if (pw.length < 6) { err = "كلمة المرور قصيرة، استخدم 6 أحرف على الأقل"; return }
@@ -177,45 +199,93 @@ fun AuthScreen(vm: AppVm) {
         }
     }
 
+    val brush = Brush.verticalGradient(listOf(Color(0xFF0B3B36), Color(0xFF0F766E), Color(0xFF14B8A6)))
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
+        Modifier.fillMaxSize().background(brush).verticalScroll(rememberScrollState()).statusBarsPadding().imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("دفتر ديون السوبرماركت", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Spacer(Modifier.height(40.dp))
+        Image(
+            painterResource(R.drawable.ic_launcher), null,
+            Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).padding(4.dp),
+        )
+        Text("دفتر ديون السوبرماركت", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
         Text(
-            if (register) "إنشاء حساب جديد" else "تسجيل الدخول",
-            style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp), textAlign = TextAlign.Center,
+            "سجّل ديون زبائنك بسهولة، وبياناتك محفوظة وآمنة",
+            color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
         )
-        if (register) {
-            OutlinedTextField(store, { store = it }, label = { Text("اسم المحل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(owner, { owner = it }, label = { Text("اسم صاحب المحل") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        }
-        OutlinedTextField(
-            id, { id = it }, label = { Text("رقم الهاتف") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        OutlinedTextField(
-            pw, { pw = it }, label = { Text("كلمة المرور") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        if (register) {
-            OutlinedTextField(
-                pw2, { pw2 = it }, label = { Text("تأكيد كلمة المرور") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-        }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp)) }
-        Button(onClick = { submit() }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.padding(2.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            else Text(if (register) "إنشاء الحساب" else "دخول")
-        }
-        TextButton(onClick = { register = !register; err = null }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (register) "لدي حساب، تسجيل الدخول" else "ليس لدي حساب، إنشاء حساب جديد")
+        Spacer(Modifier.height(24.dp))
+        Surface(
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = true),
+        ) {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(false to "تسجيل الدخول", true to "حساب جديد").forEach { (isReg, label) ->
+                        val sel = register == isReg
+                        Surface(
+                            onClick = { register = isReg; err = null },
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (sel) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                label, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium,
+                                color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+                val shape = RoundedCornerShape(16.dp)
+                if (register) {
+                    OutlinedTextField(store, { store = it }, label = { Text("اسم المحل") }, leadingIcon = { Icon(Icons.Default.Home, null) }, singleLine = true, shape = shape, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(owner, { owner = it }, label = { Text("اسم صاحب المحل") }, leadingIcon = { Icon(Icons.Default.Person, null) }, singleLine = true, shape = shape, modifier = Modifier.fillMaxWidth())
+                }
+                OutlinedTextField(
+                    id, { id = it }, label = { Text("رقم الهاتف أو البريد الإلكتروني") }, singleLine = true, shape = shape,
+                    leadingIcon = { Icon(Icons.Default.Email, null) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    pw, { pw = it }, label = { Text("كلمة المرور") }, singleLine = true, shape = shape,
+                    leadingIcon = { Icon(Icons.Default.Lock, null) },
+                    trailingIcon = { TextButton(onClick = { showPw = !showPw }) { Text(if (showPw) "إخفاء" else "إظهار", style = MaterialTheme.typography.labelSmall) } },
+                    visualTransformation = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (register) {
+                    OutlinedTextField(
+                        pw2, { pw2 = it }, label = { Text("تأكيد كلمة المرور") }, singleLine = true, shape = shape,
+                        leadingIcon = { Icon(Icons.Default.Lock, null) },
+                        visualTransformation = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                Button(
+                    onClick = { submit() }, enabled = !busy, shape = shape,
+                    modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 4.dp),
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    else Text(if (register) "إنشاء الحساب" else "دخول", style = MaterialTheme.typography.titleMedium)
+                }
+                if (register) {
+                    Text(
+                        "تجربة مجانية 10 أيام بعد إنشاء الحساب",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }
