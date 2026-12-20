@@ -217,8 +217,6 @@ private fun LoginScreen(vm: AdminVm) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     var user by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
-    var pw2 by remember { mutableStateOf("") }
-    val signup = false
     Column(Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(Violet.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.AdminPanelSettings, null, tint = Violet, modifier = Modifier.size(46.dp))
