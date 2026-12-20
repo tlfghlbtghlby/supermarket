@@ -395,7 +395,7 @@ private fun decRoute(s: String): Route {
 }
 
 /** يحفظ مسار الشاشات حتى لا يعود التطبيق للرئيسية إذا أُعيد إنشاء النافذة (مثلاً بعد الكاميرا) */
-val routeStackSaver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<List<Route>>, ArrayList<String>>(
-    save = { st -> ArrayList(st.value.map { it.enc() }) },
-    restore = { l -> mutableStateOf(l.map { decRoute(it) }.ifEmpty { listOf(Route.Main(0)) }) },
+val routeStackSaver = androidx.compose.runtime.saveable.Saver<List<Route>, ArrayList<String>>(
+    save = { st -> ArrayList(st.map { it.enc() }) },
+    restore = { l -> l.map { decRoute(it) }.ifEmpty { listOf(Route.Main(0)) } },
 )
