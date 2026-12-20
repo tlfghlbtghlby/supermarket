@@ -67,8 +67,8 @@ fun PlanCard(vm: AppVm) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     lic.expiresAt?.let { Chip(it.take(10), Gray, Icons.Default.CalendarMonth) }
                     Chip(if (ok) "الخطة فعّالة" else "الخطة غير فعالة", if (ok) Green else Red)
-                    Chip("الجهاز المسؤول", Green, Icons.Default.Smartphone)
                 }
+                Chip("الجهاز المسؤول", Green, Icons.Default.Smartphone)
                 lic.daysLeft?.let { if (ok) Text("يتبقى $it يوم", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
@@ -83,7 +83,7 @@ fun Chip(text: String, color: androidx.compose.ui.graphics.Color, icon: androidx
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)) }
-        Text(text, color = color, style = MaterialTheme.typography.labelMedium)
+        Text(text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -543,6 +543,12 @@ private fun WaLinkPage(vm: AppVm, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var testTo by remember { mutableStateOf("") }
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(code) {
+        if (code != null) {
+            kotlinx.coroutines.delay(180_000)
+            if (!WaManager.linked.value) { WaManager.cancelPair(); WaManager.lastError.value = "لم يكتمل الربط. اضغط «الحصول على رمز الربط» وأعد المحاولة" }
+        }
+    }
     LaunchedEffect(Unit) {
         try { WaManager.init(ctx) } catch (e: Throwable) { WaManager.lastError.value = "تعذر تشغيل واتساب على هذا الجهاز" }
         if (Build.VERSION.SDK_INT >= 33) notif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -565,6 +571,7 @@ private fun WaLinkPage(vm: AppVm, onBack: () -> Unit) {
                         Text("رمز الربط", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(it, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Blue)
                         Text("افتح واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف بدلاً من ذلك ← أدخل هذا الرمز.")
+                        Text("بعد إدخال الرمز عد إلى هذا التطبيق وانتظر قليلاً حتى يكتمل الربط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

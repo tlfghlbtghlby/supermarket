@@ -31,6 +31,15 @@ var (
 	qrOn bool
 )
 
+// fwd يمرّر التحذيرات والأخطاء إلى التطبيق لتظهر سبب فشل الربط.
+type fwd struct{}
+
+func (fwd) Warnf(m string, a ...interface{})  { emit("log:" + fmt.Sprintf(m, a...)) }
+func (fwd) Errorf(m string, a ...interface{}) { emit("log:" + fmt.Sprintf(m, a...)) }
+func (fwd) Infof(m string, a ...interface{})  {}
+func (fwd) Debugf(m string, a ...interface{}) {}
+func (f fwd) Sub(string) waLog.Logger         { return f }
+
 func emit(s string) {
 	if lis != nil {
 		lis.OnState(s)
@@ -54,7 +63,7 @@ func Init(dbPath string, l Listener) error {
 	if err != nil {
 		return err
 	}
-	c := whatsmeow.NewClient(dev, waLog.Noop)
+	c := whatsmeow.NewClient(dev, fwd{})
 	c.EnableAutoReconnect = true
 	c.AddEventHandler(func(evt interface{}) {
 		switch evt.(type) {
@@ -114,6 +123,28 @@ func Connect() error {
 		return nil
 	}
 	return c.Connect()
+}
+
+// ConnectForPair: اتصال بدون قناة QR، مخصص للربط برمز الهاتف.
+func ConnectForPair() error {
+	mu.Lock()
+	c := cli
+	mu.Unlock()
+	if c == nil {
+		return fmt.Errorf("not initialised")
+	}
+	if c.Store.ID != nil {
+		return fmt.Errorf("already linked")
+	}
+	if c.IsConnected() {
+		c.Disconnect()
+		time.Sleep(500 * time.Millisecond)
+	}
+	if err := c.Connect(); err != nil {
+		return err
+	}
+	time.Sleep(2 * time.Second)
+	return nil
 }
 
 // PairPhone: الربط برمز من 8 خانات بدل مسح QR. يُستدعى بعد Connect() لجهاز غير مربوط.

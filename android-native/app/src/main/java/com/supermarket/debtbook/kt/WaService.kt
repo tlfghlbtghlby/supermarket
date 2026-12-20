@@ -38,8 +38,12 @@ class WaService : Service() {
         val ctx = applicationContext
         try { WaManager.init(ctx) } catch (e: Throwable) { WaManager.lastError.value = e.message; stopSelf(); return }
         var idle = 0
+        var waited = 0
         while (scope.isActive) {
-            if (!wa.Wa.isLinked()) { stopSelf(); return }
+            if (!wa.Wa.isLinked()) {
+                if (WaManager.pairing && waited < 200) { delay(2_000); waited += 2; continue }
+                WaManager.pairing = false; stopSelf(); return
+            }
             val m = WaManager.peek(ctx)
             if (m == null) {
                 // لا شيء للإرسال: أبقِ الاتصال حياً، وأغلق الخدمة إن طال الخمول بدون حاجة

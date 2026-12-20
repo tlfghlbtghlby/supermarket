@@ -21,13 +21,15 @@ object WaManager {
 
     private var inited = false
     private var qrSignal: CompletableDeferred<Unit>? = null
+    @Volatile var pairing = false
 
     private val listener = object : wa.Listener {
         override fun onQR(code: String) { qrSignal?.complete(Unit) }
         override fun onState(state: String) {
+            if (state.startsWith("log:")) { if (pairing) lastError.value = state.removePrefix("log:").take(140); return }
             when (state) {
-                "connected" -> { connected.value = true; linked.value = true; pairCode.value = null }
-                "paired" -> { linked.value = true; pairCode.value = null }
+                "connected" -> { connected.value = true; linked.value = wa.Wa.isLinked(); if (linked.value) { pairCode.value = null; pairing = false } }
+                "paired" -> { linked.value = true; pairCode.value = null; pairing = false; lastError.value = null }
                 "disconnected" -> connected.value = false
                 "loggedout" -> { linked.value = false; connected.value = false }
             }
@@ -46,13 +48,16 @@ object WaManager {
     // ---------- الربط ----------
     suspend fun pair(ctx: Context, phone: String): String = withContext(Dispatchers.IO) {
         init(ctx)
-        qrSignal = CompletableDeferred()
-        wa.Wa.connect()
-        withTimeoutOrNull(20_000) { qrSignal!!.await() } ?: throw IllegalStateException("تعذر الاتصال بواتساب، تأكد من الإنترنت")
-        val code = wa.Wa.pairPhone(phone)
+        lastError.value = null
+        pairing = true
+        start(ctx) // خدمة بالخلفية تُبقي التطبيق حياً أثناء إدخال الرمز في واتساب
+        try { wa.Wa.connectForPair() } catch (e: Exception) { pairing = false; throw IllegalStateException("تعذر الاتصال بواتساب، تأكد من الإنترنت") }
+        val code = try { wa.Wa.pairPhone(phone) } catch (e: Exception) { pairing = false; throw IllegalStateException("رفض واتساب الرقم، تأكد منه مع رمز الدولة") }
         pairCode.value = code
         code
     }
+
+    fun cancelPair() { pairing = false; pairCode.value = null; try { wa.Wa.disconnect() } catch (_: Exception) { } }
 
     suspend fun unlink(ctx: Context) = withContext(Dispatchers.IO) {
         init(ctx)
