@@ -177,6 +177,26 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         enqueue("records", pid, "PATCH", buildJsonObject { put("data", n) })
     }
 
+    /** استرجاع سجل محذوف (وللفواتير يُعاد تعديل المخزون) */
+    suspend fun restoreRec(id: String) {
+        ensureWritable()
+        db.withTransaction {
+            val r = dao.rec(id) ?: return@withTransaction
+            if (r.kind == "sale" || r.kind == "purchase") {
+                val sign = if (r.kind == "sale") -1.0 else 1.0
+                (Json.parseToJsonElement(r.data).jsonObject["items"] as? JsonArray)?.forEach { e ->
+                    val i = e.jsonObject
+                    val pid = (i["pid"] as? JsonPrimitive)?.content ?: ""
+                    val q = (i["qty"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
+                    if (pid.isNotBlank()) bumpStock(pid, sign * q)
+                }
+            }
+            dao.setRecDeleted(id, null)
+            enqueue("records", id, "PATCH", buildJsonObject { put("deleted_at", JsonNull) })
+        }
+        engine.onLocalWrite()
+    }
+
     /** حذف فاتورة بيع أو شراء مع إرجاع المخزون */
     suspend fun trashInvoice(id: String) {
         ensureWritable()

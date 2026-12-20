@@ -2,6 +2,9 @@
 
 package com.supermarket.debtbook.kt
 
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -116,6 +119,15 @@ private fun periodStart(period: String): Instant? = when (period) {
 }
 
 private fun RecE.inPeriod(s: Instant?): Boolean = s == null || (parseInstant(createdAt)?.isAfter(s) == true)
+
+/** يفتح الكاميرا لقراءة باركود ويعيد النص */
+@Composable
+fun rememberBarcodeScanner(onResult: (String) -> Unit): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(ScanContract()) { r -> r.contents?.let { onResult(it) } }
+    return {
+        launcher.launch(ScanOptions().setBeepEnabled(true).setOrientationLocked(false).setPrompt("وجّه الكاميرا نحو الباركود"))
+    }
+}
 
 private fun ean13(): String {
     val base = "20" + (1..10).map { (0..9).random() }.joinToString("")
@@ -283,6 +295,7 @@ private fun ProductDialog(init: Prod?, cur: String, all: List<Prod>, onDismiss: 
     var err by remember { mutableStateOf<String?>(null) }
     fun addFrac(f: Double) { qty = fmtQty(((parseAmount(qty) ?: 0.0) + f).coerceAtLeast(0.0)).replace(",", "") }
     val num = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    val scanCam = rememberBarcodeScanner { barcode = it }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (init == null) "إضافة منتج" else "تعديل المنتج") },
@@ -301,7 +314,12 @@ private fun ProductDialog(init: Prod?, cur: String, all: List<Prod>, onDismiss: 
                 }
                 OutlinedTextField(
                     barcode, { barcode = it }, label = { Text("الباركود") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = { IconButton(onClick = { barcode = ean13() }) { Icon(Icons.Default.Autorenew, "توليد باركود") } },
+                    trailingIcon = {
+                        Row {
+                            IconButton(onClick = { scanCam() }) { Icon(Icons.Default.QrCodeScanner, "قراءة بالكاميرا") }
+                            IconButton(onClick = { barcode = ean13() }) { Icon(Icons.Default.Autorenew, "توليد باركود") }
+                        }
+                    },
                 )
                 OutlinedTextField(expiry, { expiry = it }, label = { Text("تاريخ الانتهاء (2026-12-31)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -370,6 +388,7 @@ fun CartScreen(vm: AppVm, mode: String, onBack: () -> Unit) {
         val p = prods.firstOrNull { it.barcode == code } ?: return false
         add(p); beep(); return true
     }
+    val camScan = rememberBarcodeScanner { if (!tryBarcode(it)) vm.say("لا يوجد منتج بهذا الباركود") }
     val sum = cart.sumOf { it.price * it.qty }
     val disc = if (sale) (parseAmount(discount) ?: 0.0).coerceIn(0.0, sum) else 0.0
     val total = sum - disc
@@ -399,6 +418,7 @@ fun CartScreen(vm: AppVm, mode: String, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             PosBar(if (sale) (if (scan) "بيع بجهاز الباركود" else "بيع سريع") else "فاتورة شراء", onBack) {
+                IconButton(onClick = { camScan() }) { Icon(Icons.Default.QrCodeScanner, "قراءة بالكاميرا") }
                 if (sale) IconButton(onClick = { scan = !scan; q = "" }) { Icon(Icons.Default.QrCodeScanner, "وضع الباركود", tint = if (scan) Green else MaterialTheme.colorScheme.onSurface) }
             }
         },

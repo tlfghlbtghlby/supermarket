@@ -32,6 +32,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val shop = dao.shopFlow().hot(null)
     val recent = dao.recentTx().hot(emptyList())
     fun recs(kind: String) = dao.recs(kind)
+    val trashedRecs = dao.trashedRecs().hot(emptyList())
     val products = dao.recs("product").hot(emptyList())
     val debtorCur = dao.debtorCurBalances().hot(emptyList())
     val supplierCur = dao.supplierCurBalances().hot(emptyList())

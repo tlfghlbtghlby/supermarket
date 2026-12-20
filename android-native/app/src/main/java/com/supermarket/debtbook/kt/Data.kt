@@ -286,6 +286,9 @@ interface AppDao {
     @Query("SELECT * FROM records WHERE kind = :kind AND deletedAt IS NULL ORDER BY createdAt DESC")
     fun recs(kind: String): Flow<List<RecE>>
 
+    @Query("SELECT * FROM records WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun trashedRecs(): Flow<List<RecE>>
+
     @Query("SELECT * FROM records WHERE id = :id")
     suspend fun rec(id: String): RecE?
 

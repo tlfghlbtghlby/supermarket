@@ -25,10 +25,11 @@ fun TrashScreen(vm: AppVm, kind0: Int, onBack: () -> Unit) {
     val stx by vm.trashedSupplierTx.collectAsStateWithLifecycle()
     val debtors by vm.trashedDebtors.collectAsStateWithLifecycle()
     val sups by vm.trashedSuppliers.collectAsStateWithLifecycle()
+    val recsT by vm.trashedRecs.collectAsStateWithLifecycle()
     val shop by vm.shop.collectAsStateWithLifecycle()
     val lic by vm.license.collectAsStateWithLifecycle()
     val cur = currencyLabel(shop?.currency ?: "")
-    val titles = listOf("الحركات المحذوفة", "الزبائن المحذوفون", "الموردون المحذوفون")
+    val titles = listOf("الحركات المحذوفة", "الزبائن المحذوفون", "الموردون المحذوفون", "المنتجات والفواتير")
     fun guard(b: () -> Unit) { if (lic.active) b() else vm.say("انتهى الاشتراك، التطبيق بوضع المعاينة فقط") }
     Scaffold(
         topBar = {
@@ -46,6 +47,7 @@ fun TrashScreen(vm: AppVm, kind0: Int, onBack: () -> Unit) {
                 when (kind) {
                     0 -> "استرجاع حركات الزبائن أو الموردين المحذوفة خلال آخر ${Config.TRASH_DAYS} يوماً."
                     1 -> "استرجاع الزبون والحركات التي حُذفت معه خلال ${Config.TRASH_DAYS} يوماً."
+                    3 -> "استرجاع المنتجات والفواتير والصرفيات والملاحظات المحذوفة خلال ${Config.TRASH_DAYS} يوماً."
                     else -> "استرجاع المورد والحركات التي حُذفت معه خلال ${Config.TRASH_DAYS} يوماً."
                 },
                 modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
@@ -73,6 +75,20 @@ fun TrashScreen(vm: AppVm, kind0: Int, onBack: () -> Unit) {
                         if (debtors.isEmpty()) item { Empty() }
                         items(debtors, key = { "d" + it.id }) { d ->
                             Item(d.name, "حُذف ${fmtDate(d.deletedAt)}") { guard { vm.run { vm.repo.restoreDebtor(d.id) } } }
+                        }
+                    }
+                    3 -> {
+                        if (recsT.isEmpty()) item { Empty() }
+                        items(recsT, key = { "r" + it.id }) { r ->
+                            val o = parseObj(r.data)
+                            val label = when (r.kind) {
+                                "product" -> "منتج: " + o.s("name")
+                                "sale" -> "فاتورة بيع ${fmtMoney(o.d("total") ?: 0.0)} $cur"
+                                "purchase" -> "فاتورة شراء ${fmtMoney(o.d("total") ?: 0.0)} $cur"
+                                "expense" -> "صرفية: " + o.s("title").ifBlank { o.s("category") } + " ${fmtMoney(o.d("amount") ?: 0.0)} $cur"
+                                else -> "ملاحظة: " + o.s("title").ifBlank { o.s("body").take(30) }
+                            }
+                            Item(label, "حُذف ${fmtDate(r.deletedAt)}") { guard { vm.run { vm.repo.restoreRec(r.id) } } }
                         }
                     }
                     else -> {
