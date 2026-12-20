@@ -569,7 +569,14 @@ private fun WaLinkPage(vm: AppVm, onBack: () -> Unit) {
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("رمز الربط", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(it, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Blue)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(it, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Blue, modifier = Modifier.weight(1f))
+                            FilledTonalButton(onClick = {
+                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("code", it))
+                                vm.say("تم نسخ الرمز")
+                            }) { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("نسخ") }
+                        }
                         Text("افتح واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف بدلاً من ذلك ← أدخل هذا الرمز.")
                         Text("بعد إدخال الرمز عد إلى هذا التطبيق وانتظر قليلاً حتى يكتمل الربط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
