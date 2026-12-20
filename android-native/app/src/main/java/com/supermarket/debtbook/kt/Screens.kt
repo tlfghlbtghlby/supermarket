@@ -119,7 +119,7 @@ fun TxLine(row: TxRow, cur: String, onClick: (() -> Unit)? = null) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text("${if (isDebt) "+" else "-"}${fmtMoney(t.amount)} $cur", color = if (isDebt) DebtRed else PaidGreen, fontWeight = FontWeight.Bold)
+        Text("${if (isDebt) "+" else "-"}${fmtMoney(t.amount)} ${if (t.currency.isBlank()) cur else t.currency}", color = if (isDebt) DebtRed else PaidGreen, fontWeight = FontWeight.Bold)
     }
 }
 

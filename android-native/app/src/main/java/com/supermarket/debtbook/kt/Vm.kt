@@ -31,6 +31,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val debtors = dao.debtorRows().hot(emptyList())
     val shop = dao.shopFlow().hot(null)
     val recent = dao.recentTx().hot(emptyList())
+    val debtorCur = dao.debtorCurBalances().hot(emptyList())
+    val supplierCur = dao.supplierCurBalances().hot(emptyList())
     val trashedDebtors = dao.trashedDebtors().hot(emptyList())
     val trashedTx = dao.trashedTx().hot(emptyList())
     val paidToday = dao.paidSince(
@@ -117,7 +119,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** وصل حركة زبون */
     suspend fun printCustomerTx(tx: TxE, balanceAfter: Double, customer: String) {
         val sh = shop.value
-        val cur = currencyLabel(sh?.currency ?: "")
+        val cur = txCur(tx.currency, sh?.currency ?: "")
         val lines = listOf(
             ReceiptLine("الزبون", customer, true),
             ReceiptLine("النوع", if (tx.type == "DEBT") "دين" else "تسديد"),
@@ -136,22 +138,23 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val lines = ArrayList<ReceiptLine>()
         lines += ReceiptLine("الزبون", d.name, true)
         lines += ReceiptLine("الرصيد المستحق", "${fmtMoney(balance)} $cur", true)
-        txs.take(25).forEach { lines += ReceiptLine(fmtDate(it.occurredAt) + (if (it.type == "DEBT") " دين" else " تسديد"), fmtMoney(it.amount)) }
+        debtorCur.value.filter { it.ownerKey == d.id }.forEach { lines += ReceiptLine("الرصيد (${it.currency})", "${fmtMoney(it.balance)} ${it.currency}", true) }
+        txs.take(25).forEach { lines += ReceiptLine(fmtDate(it.occurredAt) + (if (it.type == "DEBT") " دين" else " تسديد"), fmtMoney(it.amount) + (if (it.currency.isNotBlank()) " " + it.currency else "")) }
         val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
         printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "", widthPx(), ps.value.bool(K.FIX_ORIENTATION), logo = thermalLogo()))
     }
 
     /** يسجّل حركة للزبون ثم يرسل الرسالة حسب الإعدادات */
-    suspend fun addDebtorTxWithMessage(debtorId: String, type: String, amount: Double, method: String, desc: String, notes: String) {
+    suspend fun addDebtorTxWithMessage(debtorId: String, type: String, amount: Double, method: String, desc: String, notes: String, currency: String = "") {
         val row = debtors.value.firstOrNull { it.id == debtorId }
-        val before = row?.balance ?: 0.0
-        repo.addTx(debtorId, type, amount, method, desc, notes)
+        val before = if (currency.isBlank()) (row?.balance ?: 0.0) else (debtorCur.value.firstOrNull { it.ownerKey == debtorId && it.currency == currency }?.balance ?: 0.0)
+        repo.addTx(debtorId, type, amount, method, desc, notes, currency)
         val d = dao.debtor(debtorId) ?: return
         val sh = shop.value
         val p = ps.value
         val after = if (type == "DEBT") before + amount else before - amount
         val tpl = p.str(if (type == "DEBT") K.MSG_DEBT else K.MSG_PAY).ifBlank { if (type == "DEBT") DEF_MSG_DEBT else DEF_MSG_PAY }
-        val text = fillTemplate(tpl, d.name, sh?.storeName ?: "", amount, currencyLabel(sh?.currency ?: ""), after, before, p.bool(K.SHOW_PREV_DEBT, true))
+        val text = fillTemplate(tpl, d.name, sh?.storeName ?: "", amount, txCur(currency, sh?.currency ?: ""), after, before, p.bool(K.SHOW_PREV_DEBT, true))
         pendingMessage.tryEmit(Triple(d.phone, text, d.id))
         if (p.bool(K.PRINT_AFTER_ADD) && p.str(K.PRINTER_ADDR).isNotEmpty()) {
             val t = dao.txOfDebtorOnce(debtorId).firstOrNull()

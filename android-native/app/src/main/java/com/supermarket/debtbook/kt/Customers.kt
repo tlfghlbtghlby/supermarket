@@ -178,8 +178,10 @@ fun DebtorDialog(
 @Composable
 fun TxDialog(
     title: String, defaultNote: String, openCalc: Boolean, onDismiss: () -> Unit,
-    onSave: (Double, String, String, String) -> Unit,
+    shopCurrency: String = "",
+    onSave: (Double, String, String, String, String) -> Unit,
 ) {
+    var currency by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("CASH") }
     var desc by remember { mutableStateOf("") }
@@ -199,6 +201,7 @@ fun TxDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     METHODS.forEach { (k, label) -> FilterChip(method == k, { method = k }, label = { Text(label, style = MaterialTheme.typography.labelSmall) }) }
                 }
+                CurrencyPicker(shopCurrency, currency) { currency = it }
                 OutlinedTextField(desc, { desc = it }, label = { Text("البيان (اختياري)") }, singleLine = true)
                 OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات (اختياري)") }, singleLine = true)
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -208,12 +211,46 @@ fun TxDialog(
             Button(onClick = {
                 val v = parseAmount(amount)
                 if (v == null || v <= 0) { err = "أدخل مبلغاً صحيحاً أكبر من صفر"; return@Button }
-                onSave(v, method, desc.trim(), notes.trim())
+                onSave(v, method, desc.trim(), notes.trim(), if (currency == currencyLabel(shopCurrency)) "" else currency)
             }) { Text("حفظ") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
     )
     if (calc) CalcDialog(amount, { calc = false }) { amount = if (it % 1.0 == 0.0) it.toLong().toString() else it.toString(); calc = false }
+}
+
+/** اختيار عملة الحركة. القيمة الفارغة تعني عملة المحل الأساسية */
+@Composable
+fun CurrencyPicker(shopCurrency: String, value: String, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var custom by remember { mutableStateOf(false) }
+    val base = currencyLabel(shopCurrency)
+    val shown = value.ifBlank { base }
+    val name = CURRENCY_LIST.firstOrNull { it.first == shown }?.second ?: ""
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("العملة: $shown ${if (name.isNotEmpty()) "($name)" else ""}") }
+    DropdownMenu(open, { open = false }) {
+        CURRENCY_LIST.forEach { (sym, nm) ->
+            DropdownMenuItem(text = { Text("$sym  —  $nm") }, onClick = { open = false; custom = false; onChange(if (sym == base) "" else sym) })
+        }
+        DropdownMenuItem(text = { Text("عملة أخرى…") }, onClick = { open = false; custom = true })
+    }
+    if (custom) {
+        var t by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { custom = false }, title = { Text("عملة أخرى") },
+            text = { OutlinedTextField(t, { t = it }, label = { Text("اسم أو رمز العملة") }, singleLine = true) },
+            confirmButton = { Button(onClick = { if (t.isNotBlank()) onChange(t.trim()); custom = false }) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { custom = false }) { Text("إلغاء") } },
+        )
+    }
+}
+
+/** أرصدة العملات الأخرى تحت الرصيد الأساسي */
+@Composable
+fun ExtraBalances(list: List<CurBal>, positive: androidx.compose.ui.graphics.Color, negative: androidx.compose.ui.graphics.Color) {
+    list.filter { Math.round(it.balance) != 0L }.forEach {
+        Text("${fmtMoney(it.balance)} ${it.currency}", color = if (it.balance > 0) positive else negative, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+    }
 }
 
 @Composable
@@ -232,6 +269,7 @@ fun openWhatsApp(ctx: android.content.Context, phone: String, msg: String): Bool
 @Composable
 fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
     val debtors by vm.debtors.collectAsStateWithLifecycle()
+    val curBals by vm.debtorCur.collectAsStateWithLifecycle()
     val shop by vm.shop.collectAsStateWithLifecycle()
     val lic by vm.license.collectAsStateWithLifecycle()
     val ps by vm.ps.collectAsStateWithLifecycle()
@@ -292,6 +330,7 @@ fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${fmtMoney(d.balance)} $cur", color = if (d.balance > 0) DebtRed else PaidGreen, fontWeight = FontWeight.Bold)
+                            ExtraBalances(curBals.filter { it.ownerKey == d.id }, DebtRed, PaidGreen)
                             if (d.overLimit) Text("تجاوز الحد", style = MaterialTheme.typography.labelSmall, color = DebtRed)
                         }
                         if (ps.bool(K.QUICK_PAY) && d.balance > 0) {
@@ -315,9 +354,9 @@ fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
         }
     }
     quick?.let { d ->
-        TxDialog("تسديد من ${d.name}", ps.str(K.NOTE_PAY), ps.bool(K.CALC_ON_ADD), { quick = null }) { amount, method, desc, notes ->
+        TxDialog("تسديد من ${d.name}", ps.str(K.NOTE_PAY), ps.bool(K.CALC_ON_ADD), { quick = null }, shop?.currency ?: "") { amount, method, desc, notes, currency ->
             quick = null
-            vm.run { vm.addDebtorTxWithMessage(d.id, "PAYMENT", amount, method, desc, notes) }
+            vm.run { vm.addDebtorTxWithMessage(d.id, "PAYMENT", amount, method, desc, notes, currency) }
         }
     }
 }
@@ -329,6 +368,8 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
     val row = vm.debtors.collectAsStateWithLifecycle().value.firstOrNull { it.id == id }
     val entity by vm.debtorFlow(id).collectAsStateWithLifecycle(null)
     val txs by vm.txOf(id).collectAsStateWithLifecycle(emptyList())
+    val allCur by vm.debtorCur.collectAsStateWithLifecycle()
+    val extraCur = allCur.filter { it.ownerKey == id }
     val shop by vm.shop.collectAsStateWithLifecycle()
     val lic by vm.license.collectAsStateWithLifecycle()
     val ps by vm.ps.collectAsStateWithLifecycle()
@@ -343,8 +384,9 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ctx.contentResolver.openOutputStream(uri)?.use { o ->
                     Pdf.statement(o, shop?.storeName ?: "", ps.str(K.INVOICE_PHONE).ifBlank { shop?.phone ?: "" }, "الزبون", en.name, cur,
-                        txs.map { Triple(fmtDate(it.occurredAt), (if (it.type == "DEBT") "دين" else "تسديد") + (if (it.description.isNotBlank()) " - " + it.description else ""), fmtMoney(it.amount)) },
-                        "الرصيد المستحق", row?.balance ?: 0.0, vm.pdfLogo())
+                        txs.map { Triple(fmtDate(it.occurredAt), (if (it.type == "DEBT") "دين" else "تسديد") + (if (it.description.isNotBlank()) " - " + it.description else ""), fmtMoney(it.amount) + " " + txCur(it.currency, shop?.currency ?: "")) },
+                        "الرصيد المستحق", row?.balance ?: 0.0, vm.pdfLogo(),
+                        extra = extraCur.filter { Math.round(it.balance) != 0L }.map { "الرصيد المستحق: ${fmtMoney(it.balance)} ${it.currency}" })
                 }
             }
         }
@@ -378,6 +420,7 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp)) {
                         Text("الرصيد المستحق", style = MaterialTheme.typography.labelMedium)
                         Text("${fmtMoney(balance)} $cur", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = if (balance > 0) DebtRed else PaidGreen)
+                        ExtraBalances(extraCur, DebtRed, PaidGreen)
                         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text("إجمالي الديون: ${fmtMoney(row?.totalDebt ?: 0.0)}", style = MaterialTheme.typography.bodySmall)
                             Text("المسدّد: ${fmtMoney(row?.totalPaid ?: 0.0)}", style = MaterialTheme.typography.bodySmall)
@@ -419,7 +462,7 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                         Text(fmtDateTime(t.occurredAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("${if (isDebt) "+" else "-"}${fmtMoney(t.amount)}", color = if (isDebt) DebtRed else PaidGreen, fontWeight = FontWeight.Bold)
+                    Text("${if (isDebt) "+" else "-"}${fmtMoney(t.amount)} ${txCur(t.currency, shop?.currency ?: "")}", color = if (isDebt) DebtRed else PaidGreen, fontWeight = FontWeight.Bold)
                     if (ps.bool(K.SHOW_DEL_TX)) IconButton(onClick = { guard { delTx = t } }) { Icon(Icons.Default.Delete, "حذف") }
                 }
                 HorizontalDivider()
@@ -434,9 +477,9 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
         }
         "debt", "pay" -> {
             val isDebt = dialog == "debt"
-            TxDialog(if (isDebt) "تسجيل دين" else "تسجيل دفعة", ps.str(if (isDebt) K.NOTE_DEBT else K.NOTE_PAY), ps.bool(K.CALC_ON_ADD), { dialog = null }) { amount, method, desc, notes ->
+            TxDialog(if (isDebt) "تسجيل دين" else "تسجيل دفعة", ps.str(if (isDebt) K.NOTE_DEBT else K.NOTE_PAY), ps.bool(K.CALC_ON_ADD), { dialog = null }, shop?.currency ?: "") { amount, method, desc, notes, currency ->
                 val limit = e.creditLimit
-                if (isDebt && limit != null && limit > 0 && balance + amount > limit) {
+                if (isDebt && currency.isBlank() && limit != null && limit > 0 && balance + amount > limit) {
                     if (shop?.strictCreditLimit == true) {
                         vm.say("لا يمكن التسجيل: سيتجاوز الزبون حد الدين المسموح")
                         return@TxDialog
@@ -445,7 +488,7 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 }
                 dialog = null
                 vm.run(onDone = { if (ps.bool(K.BACK_AFTER_ADD, true)) onBack() }) {
-                    vm.addDebtorTxWithMessage(id, if (isDebt) "DEBT" else "PAYMENT", amount, method, desc, notes)
+                    vm.addDebtorTxWithMessage(id, if (isDebt) "DEBT" else "PAYMENT", amount, method, desc, notes, currency)
                 }
             }
         }

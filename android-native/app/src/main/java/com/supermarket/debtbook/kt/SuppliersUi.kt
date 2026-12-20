@@ -95,6 +95,7 @@ fun SupplierDialog(initial: SupplierE?, showPhone2: Boolean, onDismiss: () -> Un
 @Composable
 fun SuppliersTab(vm: AppVm, onOpen: (String) -> Unit) {
     val list0 by vm.suppliers.collectAsStateWithLifecycle()
+    val supCurAll by vm.supplierCur.collectAsStateWithLifecycle()
     val shop by vm.shop.collectAsStateWithLifecycle()
     val lic by vm.license.collectAsStateWithLifecycle()
     val ps by vm.ps.collectAsStateWithLifecycle()
@@ -120,7 +121,10 @@ fun SuppliersTab(vm: AppVm, onOpen: (String) -> Unit) {
                             val sub = listOf(s.companyName, s.category).filter { it.isNotBlank() }.joinToString(" • ")
                             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text("${fmtMoney(s.balance)} $cur", color = if (s.balance > 0) Orange else PaidGreen, fontWeight = FontWeight.Bold)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${fmtMoney(s.balance)} $cur", color = if (s.balance > 0) Orange else PaidGreen, fontWeight = FontWeight.Bold)
+                            ExtraBalances(supCurAll.filter { it.ownerKey == s.id }, Orange, PaidGreen)
+                        }
                     }
                     HorizontalDivider()
                 }
@@ -143,6 +147,7 @@ fun SuppliersTab(vm: AppVm, onOpen: (String) -> Unit) {
 @Composable
 fun SupplierScreen(vm: AppVm, id: String, onBack: () -> Unit) {
     val row = vm.suppliers.collectAsStateWithLifecycle().value.firstOrNull { it.id == id }
+    val supCurAll by vm.supplierCur.collectAsStateWithLifecycle()
     val entity by vm.supplierFlow(id).collectAsStateWithLifecycle(null)
     val txs by vm.txOfSupplier(id).collectAsStateWithLifecycle(emptyList())
     val shop by vm.shop.collectAsStateWithLifecycle()
@@ -177,6 +182,7 @@ fun SupplierScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp)) {
                         Text("المستحق للمورد", style = MaterialTheme.typography.labelMedium)
                         Text("${fmtMoney(balance)} $cur", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = if (balance > 0) Orange else PaidGreen)
+                        ExtraBalances(supCurAll.filter { it.ownerKey == id }, Orange, PaidGreen)
                         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text("إجمالي الفواتير: ${fmtMoney(row?.totalBills ?: 0.0)}", style = MaterialTheme.typography.bodySmall)
                             Text("المسدّد: ${fmtMoney(row?.totalPaid ?: 0.0)}", style = MaterialTheme.typography.bodySmall)
@@ -205,7 +211,7 @@ fun SupplierScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                         Text(fmtDateTime(t.occurredAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("${if (bill) "+" else "-"}${fmtMoney(t.amount)}", color = if (bill) Orange else PaidGreen, fontWeight = FontWeight.Bold)
+                    Text("${if (bill) "+" else "-"}${fmtMoney(t.amount)} ${txCur(t.currency, shop?.currency ?: "")}", color = if (bill) Orange else PaidGreen, fontWeight = FontWeight.Bold)
                     if (ps.bool(K.SHOW_DEL_SUP_TX)) IconButton(onClick = { guard { delTx = t } }) { Icon(Icons.Default.Delete, "حذف") }
                 }
                 HorizontalDivider()
@@ -219,10 +225,10 @@ fun SupplierScreen(vm: AppVm, id: String, onBack: () -> Unit) {
         }
         "bill", "pay" -> {
             val bill = dialog == "bill"
-            TxDialog(if (bill) "تسجيل فاتورة" else "تسجيل تسديد", ps.str(if (bill) K.NOTE_SUP_BILL else K.NOTE_SUP_PAY), ps.bool(K.CALC_ON_ADD), { dialog = null }) { amount, method, desc, notes ->
+            TxDialog(if (bill) "تسجيل فاتورة" else "تسجيل تسديد", ps.str(if (bill) K.NOTE_SUP_BILL else K.NOTE_SUP_PAY), ps.bool(K.CALC_ON_ADD), { dialog = null }, shop?.currency ?: "") { amount, method, desc, notes, currency ->
                 dialog = null
                 vm.run(onDone = { if (ps.bool(K.BACK_AFTER_ADD, true)) onBack() }) {
-                    vm.repo.addSupplierTx(id, if (bill) "SUPPLY_BILL" else "SUPPLY_PAYMENT", amount, method, desc, notes)
+                    vm.repo.addSupplierTx(id, if (bill) "SUPPLY_BILL" else "SUPPLY_PAYMENT", amount, method, desc, notes, currency = currency)
                 }
             }
         }

@@ -21,6 +21,13 @@ val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     }
 }
 
+val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE transactions ADD COLUMN currency TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE supplier_transactions ADD COLUMN currency TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE debtors ADD COLUMN phone2 TEXT NOT NULL DEFAULT ''")
@@ -101,18 +108,19 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         engine.onLocalWrite()
     }
 
-    suspend fun addTx(debtorId: String, type: String, amount: Double, method: String, description: String, notes: String) {
+    suspend fun addTx(debtorId: String, type: String, amount: Double, method: String, description: String, notes: String, currency: String = "") {
         ensureWritable()
         require(amount > 0)
         val id = UUID.randomUUID().toString()
         val owner = uid()
         val now = nowIso()
         db.withTransaction {
-            dao.putTx(TxE(id, debtorId, type, amount, now, description, notes, method, "", now))
+            dao.putTx(TxE(id, debtorId, type, amount, now, description, notes, method, "", now, currency = currency))
             enqueue("transactions", id, "INSERT", buildJsonObject {
                 put("id", id); put("owner_id", owner); put("debtor_id", debtorId); put("type", type)
                 put("amount", amount); put("occurred_at", now)
                 putNotEmpty("payment_method", method); putNotEmpty("description", description); putNotEmpty("notes", notes)
+                putNotEmpty("currency", currency)
             })
         }
         engine.onLocalWrite()
@@ -210,19 +218,20 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         engine.onLocalWrite()
     }
 
-    suspend fun addSupplierTx(supplierId: String, type: String, amount: Double, method: String, description: String, notes: String, invoice: String = "") {
+    suspend fun addSupplierTx(supplierId: String, type: String, amount: Double, method: String, description: String, notes: String, invoice: String = "", currency: String = "") {
         ensureWritable()
         require(amount > 0)
         val id = UUID.randomUUID().toString()
         val owner = uid()
         val now = nowIso()
         db.withTransaction {
-            dao.putSupplierTx(SupplierTxE(id, supplierId, type, amount, now, description, notes, method, invoice, now))
+            dao.putSupplierTx(SupplierTxE(id, supplierId, type, amount, now, description, notes, method, invoice, now, currency = currency))
             enqueue("supplier_transactions", id, "INSERT", buildJsonObject {
                 put("id", id); put("owner_id", owner); put("supplier_id", supplierId); put("type", type)
                 put("amount", amount); put("occurred_at", now)
                 putNotEmpty("payment_method", method); putNotEmpty("description", description)
                 putNotEmpty("notes", notes); putNotEmpty("invoice_number", invoice)
+                putNotEmpty("currency", currency)
             })
         }
         engine.onLocalWrite()
@@ -384,7 +393,7 @@ class App : Application() {
         super.onCreate()
         api = Api(this)
         prefs = Prefs(this)
-        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         engine = SyncEngine(this, api, db)
         repo = Repo(db, api, engine)
         realtime = RealtimeTrigger(api) { engine.kick() }

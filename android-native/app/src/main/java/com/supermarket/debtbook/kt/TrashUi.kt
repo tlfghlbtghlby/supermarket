@@ -57,14 +57,14 @@ fun TrashScreen(vm: AppVm, kind0: Int, onBack: () -> Unit) {
                         items(tx, key = { "t" + it.tx.id }) { r ->
                             val debt = r.tx.type == "DEBT"
                             Item(
-                                "${r.debtorName ?: ""} — ${if (debt) "دين" else "تسديد"} ${fmtMoney(r.tx.amount)} $cur",
+                                "${r.debtorName ?: ""} — ${if (debt) "دين" else "تسديد"} ${fmtMoney(r.tx.amount)} ${if (r.tx.currency.isBlank()) cur else r.tx.currency}",
                                 "حُذف ${fmtDate(r.tx.deletedAt)}",
                             ) { guard { vm.run { vm.repo.restoreTx(r.tx.id) } } }
                         }
                         items(stx, key = { "s" + it.tx.id }) { r ->
                             val bill = r.tx.type == "SUPPLY_BILL"
                             Item(
-                                "${r.supplierName ?: ""} — ${if (bill) "فاتورة" else "تسديد"} ${fmtMoney(r.tx.amount)} $cur",
+                                "${r.supplierName ?: ""} — ${if (bill) "فاتورة" else "تسديد"} ${fmtMoney(r.tx.amount)} ${if (r.tx.currency.isBlank()) cur else r.tx.currency}",
                                 "حُذف ${fmtDate(r.tx.deletedAt)}",
                             ) { guard { vm.run { vm.repo.restoreSupplierTx(r.tx.id) } } }
                         }

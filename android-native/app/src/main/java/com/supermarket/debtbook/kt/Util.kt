@@ -45,6 +45,21 @@ fun fmtMoney(v: Double): String {
     return df.format(Math.round(v))
 }
 
+/** العملات المتاحة: الرمز المخزَّن ثم الاسم */
+val CURRENCY_LIST = listOf(
+    "د.ع" to "دينار عراقي", "$" to "دولار أمريكي", "€" to "يورو", "£" to "جنيه إسترليني",
+    "ر.س" to "ريال سعودي", "د.إ" to "درهم إماراتي", "د.ك" to "دينار كويتي", "ر.ق" to "ريال قطري",
+    "د.ب" to "دينار بحريني", "ر.ع" to "ريال عماني", "د.أ" to "دينار أردني", "ج.م" to "جنيه مصري",
+    "ل.ل" to "ليرة لبنانية", "ل.س" to "ليرة سورية", "ر.ي" to "ريال يمني", "د.ل" to "دينار ليبي",
+    "د.ت" to "دينار تونسي", "د.ج" to "دينار جزائري", "د.م" to "درهم مغربي", "ج.س" to "جنيه سوداني",
+    "ل.ت" to "ليرة تركية", "ر.إ" to "ريال إيراني", "₹" to "روبية هندية", "¥" to "ين / يوان",
+    "₽" to "روبل روسي", "CHF" to "فرنك سويسري", "CAD" to "دولار كندي", "AUD" to "دولار أسترالي",
+)
+
+/** رمز العملة المعروض للحركة: الفارغ = عملة المحل الأساسية */
+fun txCur(txCurrency: String, shopCurrency: String): String =
+    if (txCurrency.isBlank()) currencyLabel(shopCurrency) else txCurrency.trim()
+
 fun currencyLabel(c: String): String = if (c.trim() == "دينار عراقي" || c.isBlank()) "د.ع" else c.trim()
 
 fun normalizeDigits(s: String): String {

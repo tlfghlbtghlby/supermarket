@@ -17,6 +17,7 @@ object Pdf {
         out: OutputStream, store: String, phone: String, title: String, name: String, cur: String,
         rows: List<Triple<String, String, String>>, // التاريخ، البيان، المبلغ
         balanceLabel: String, balance: Double, logo: Bitmap?,
+        extra: List<String> = emptyList(),
     ) {
         val doc = PdfDocument()
         val w = 595; val h = 842; val m = 36f
@@ -54,12 +55,13 @@ object Pdf {
         y += 6
         c!!.drawLine(m, y, w - m, y, line); y += 8
         text("$balanceLabel: ${fmtMoney(balance)} $cur", big, Layout.Alignment.ALIGN_OPPOSITE)
+        for (x in extra) text(x, tb, Layout.Alignment.ALIGN_OPPOSITE)
         y += 6
         c!!.drawLine(m, y, w - m, y, line); y += 8
         text("المبلغ  /  البيان  /  التاريخ", tb, Layout.Alignment.ALIGN_OPPOSITE)
         for ((d, desc, amt) in rows) {
             if (y > h - 90) startPage()
-            text("$d   •   $desc   •   $amt $cur", tp, Layout.Alignment.ALIGN_OPPOSITE)
+            text("$d   •   $desc   •   $amt", tp, Layout.Alignment.ALIGN_OPPOSITE)
             c!!.drawLine(m, y, w - m, y, line); y += 4
         }
         pg?.let { doc.finishPage(it) }

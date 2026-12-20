@@ -182,7 +182,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                 SupplierTxE(
                     id = it.s("id"), supplierId = it.s("supplier_id"), type = it.s("type"), amount = it.d("amount") ?: 0.0,
                     occurredAt = normTs(it.s("occurred_at")) ?: nowIso(), description = it.s("description"),
-                    notes = it.s("notes"), paymentMethod = it.s("payment_method"), invoiceNumber = it.s("invoice_number"),
+                    notes = it.s("notes"), paymentMethod = it.s("payment_method"), invoiceNumber = it.s("invoice_number"), currency = it.s("currency"),
                     createdAt = normTs(it.s("created_at")) ?: nowIso(),
                     updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
                 )
@@ -193,7 +193,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                 TxE(
                     id = it.s("id"), debtorId = it.s("debtor_id"), type = it.s("type"), amount = it.d("amount") ?: 0.0,
                     occurredAt = normTs(it.s("occurred_at")) ?: nowIso(), description = it.s("description"),
-                    notes = it.s("notes"), paymentMethod = it.s("payment_method"), invoiceNumber = it.s("invoice_number"),
+                    notes = it.s("notes"), paymentMethod = it.s("payment_method"), invoiceNumber = it.s("invoice_number"), currency = it.s("currency"),
                     createdAt = normTs(it.s("created_at")) ?: nowIso(),
                     updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
                 )

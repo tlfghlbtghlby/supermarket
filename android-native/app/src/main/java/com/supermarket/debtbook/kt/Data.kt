@@ -41,6 +41,7 @@ data class TxE(
     val createdAt: String,
     val updatedAt: String? = null,
     val deletedAt: String? = null,
+    @ColumnInfo(defaultValue = "''") val currency: String = "",
 )
 
 @Entity(tableName = "suppliers")
@@ -72,6 +73,7 @@ data class SupplierTxE(
     val createdAt: String,
     val updatedAt: String? = null,
     val deletedAt: String? = null,
+    @ColumnInfo(defaultValue = "''") val currency: String = "",
 )
 
 data class SupplierRow(
@@ -103,7 +105,7 @@ SELECT s.id AS id, s.name AS name, s.companyName AS companyName, s.phone AS phon
   COALESCE(SUM(CASE WHEN t.type='SUPPLY_BILL' THEN t.amount END), 0) AS totalBills,
   COALESCE(SUM(CASE WHEN t.type='SUPPLY_PAYMENT' THEN t.amount END), 0) AS totalPaid,
   MAX(t.occurredAt) AS lastActivity
-FROM suppliers s LEFT JOIN supplier_transactions t ON t.supplierId = s.id AND t.deletedAt IS NULL
+FROM suppliers s LEFT JOIN supplier_transactions t ON t.supplierId = s.id AND t.deletedAt IS NULL AND t.currency = ''
 WHERE s.deletedAt IS NULL GROUP BY s.id
 """
 
@@ -150,6 +152,8 @@ data class DebtorRow(
     val overLimit: Boolean get() = creditLimit != null && creditLimit > 0 && balance > creditLimit
 }
 
+data class CurBal(val ownerKey: String, val currency: String, val balance: Double)
+
 data class TxRow(
     @Embedded val tx: TxE,
     val debtorName: String?,
@@ -162,7 +166,7 @@ SELECT d.id AS id, d.name AS name, d.phone AS phone, d.address AS address, d.not
   COALESCE(SUM(CASE WHEN t.type='DEBT' THEN t.amount END), 0) AS totalDebt,
   COALESCE(SUM(CASE WHEN t.type='PAYMENT' THEN t.amount END), 0) AS totalPaid,
   MAX(t.occurredAt) AS lastActivity
-FROM debtors d LEFT JOIN transactions t ON t.debtorId = d.id AND t.deletedAt IS NULL
+FROM debtors d LEFT JOIN transactions t ON t.debtorId = d.id AND t.deletedAt IS NULL AND t.currency = ''
 WHERE d.deletedAt IS NULL GROUP BY d.id
 """
 
@@ -213,13 +217,13 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putTxs(l: List<TxE>)
 
-    @Query("SELECT t.*, d.name AS debtorName, (SELECT COALESCE(SUM(CASE WHEN x.type='DEBT' THEN x.amount ELSE -x.amount END),0) FROM transactions x WHERE x.debtorId=t.debtorId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NULL AND d.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 200")
+    @Query("SELECT t.*, d.name AS debtorName, (SELECT COALESCE(SUM(CASE WHEN x.type='DEBT' THEN x.amount ELSE -x.amount END),0) FROM transactions x WHERE x.debtorId=t.debtorId AND x.currency=t.currency AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NULL AND d.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 200")
     fun recentTx(): Flow<List<TxRow>>
 
-    @Query("SELECT t.*, d.name AS debtorName, (SELECT COALESCE(SUM(CASE WHEN x.type='DEBT' THEN x.amount ELSE -x.amount END),0) FROM transactions x WHERE x.debtorId=t.debtorId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NOT NULL AND (d.deletedAt IS NULL) ORDER BY t.deletedAt DESC")
+    @Query("SELECT t.*, d.name AS debtorName, (SELECT COALESCE(SUM(CASE WHEN x.type='DEBT' THEN x.amount ELSE -x.amount END),0) FROM transactions x WHERE x.debtorId=t.debtorId AND x.currency=t.currency AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM transactions t LEFT JOIN debtors d ON d.id = t.debtorId WHERE t.deletedAt IS NOT NULL AND (d.deletedAt IS NULL) ORDER BY t.deletedAt DESC")
     fun trashedTx(): Flow<List<TxRow>>
 
-    @Query("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type = 'PAYMENT' AND deletedAt IS NULL AND occurredAt >= :from")
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type = 'PAYMENT' AND currency = '' AND deletedAt IS NULL AND occurredAt >= :from")
     fun paidSince(from: String): Flow<Double>
 
     @Query("SELECT * FROM shop LIMIT 1")
@@ -260,6 +264,13 @@ interface AppDao {
 
     @Query("DELETE FROM debtors WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
     suspend fun purgeDebtors(cutoff: String)
+
+    // أرصدة العملات الأخرى (غير عملة المحل الأساسية)
+    @Query("SELECT t.debtorId AS ownerKey, t.currency AS currency, COALESCE(SUM(CASE WHEN t.type='DEBT' THEN t.amount ELSE -t.amount END),0) AS balance FROM transactions t JOIN debtors d ON d.id=t.debtorId WHERE t.deletedAt IS NULL AND d.deletedAt IS NULL AND t.currency != '' GROUP BY t.debtorId, t.currency")
+    fun debtorCurBalances(): Flow<List<CurBal>>
+
+    @Query("SELECT t.supplierId AS ownerKey, t.currency AS currency, COALESCE(SUM(CASE WHEN t.type='SUPPLY_BILL' THEN t.amount ELSE -t.amount END),0) AS balance FROM supplier_transactions t JOIN suppliers s ON s.id=t.supplierId WHERE t.deletedAt IS NULL AND s.deletedAt IS NULL AND t.currency != '' GROUP BY t.supplierId, t.currency")
+    fun supplierCurBalances(): Flow<List<CurBal>>
 
     // ---- الموردون ----
     @Query(SUPPLIER_ROWS)
@@ -304,10 +315,10 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putSupplierTxs(l: List<SupplierTxE>)
 
-    @Query("SELECT t.*, s.name AS supplierName, (SELECT COALESCE(SUM(CASE WHEN x.type='SUPPLY_BILL' THEN x.amount ELSE -x.amount END),0) FROM supplier_transactions x WHERE x.supplierId=t.supplierId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM supplier_transactions t LEFT JOIN suppliers s ON s.id = t.supplierId WHERE t.deletedAt IS NULL AND s.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 200")
+    @Query("SELECT t.*, s.name AS supplierName, (SELECT COALESCE(SUM(CASE WHEN x.type='SUPPLY_BILL' THEN x.amount ELSE -x.amount END),0) FROM supplier_transactions x WHERE x.supplierId=t.supplierId AND x.currency=t.currency AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM supplier_transactions t LEFT JOIN suppliers s ON s.id = t.supplierId WHERE t.deletedAt IS NULL AND s.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 200")
     fun recentSupplierTx(): Flow<List<SupplierTxRow>>
 
-    @Query("SELECT t.*, s.name AS supplierName, (SELECT COALESCE(SUM(CASE WHEN x.type='SUPPLY_BILL' THEN x.amount ELSE -x.amount END),0) FROM supplier_transactions x WHERE x.supplierId=t.supplierId AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM supplier_transactions t LEFT JOIN suppliers s ON s.id = t.supplierId WHERE t.deletedAt IS NOT NULL AND s.deletedAt IS NULL ORDER BY t.deletedAt DESC")
+    @Query("SELECT t.*, s.name AS supplierName, (SELECT COALESCE(SUM(CASE WHEN x.type='SUPPLY_BILL' THEN x.amount ELSE -x.amount END),0) FROM supplier_transactions x WHERE x.supplierId=t.supplierId AND x.currency=t.currency AND x.deletedAt IS NULL AND x.occurredAt <= t.occurredAt) AS balanceAfter FROM supplier_transactions t LEFT JOIN suppliers s ON s.id = t.supplierId WHERE t.deletedAt IS NOT NULL AND s.deletedAt IS NULL ORDER BY t.deletedAt DESC")
     fun trashedSupplierTx(): Flow<List<SupplierTxRow>>
 
     @Query("SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND occurredAt >= :from")
@@ -337,7 +348,7 @@ interface AppDao {
 
 @Database(
     entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class, SupplierE::class, SupplierTxE::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {

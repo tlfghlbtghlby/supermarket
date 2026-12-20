@@ -157,6 +157,11 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     val custDebt = debtors.sumOf { if (it.balance > 0) it.balance else 0.0 }
     val supDebt = suppliers.sumOf { if (it.balance > 0) it.balance else 0.0 }
+    val custCur by vm.debtorCur.collectAsStateWithLifecycle()
+    val supCur by vm.supplierCur.collectAsStateWithLifecycle()
+    fun sumCur(l: List<CurBal>) = l.filter { it.balance > 0 }.groupBy { it.currency }.map { (c, v) -> "${fmtMoney(v.sumOf { it.balance })} $c" }.joinToString("  •  ")
+    val custExtra = sumCur(custCur)
+    val supExtra = sumCur(supCur)
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -166,6 +171,8 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
         }
         item { StatTile(fmtMoney(custDebt), "ديون الزبائن", Icons.Default.Download, "cust_debt" in hidden, Modifier.fillMaxWidth()) { push(Route.Main(1)) } }
         item { StatTile(fmtMoney(supDebt), "ديون الموردين", Icons.Default.Download, "sup_debt" in hidden, Modifier.fillMaxWidth()) { push(Route.Main(2)) } }
+        if (custExtra.isNotEmpty() && "cust_debt" !in hidden) item { Text("ديون الزبائن بعملات أخرى: $custExtra", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (supExtra.isNotEmpty() && "sup_debt" !in hidden) item { Text("ديون الموردين بعملات أخرى: $supExtra", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("$custToday", "حركات الزبائن اليوم", Icons.Default.Person, "cust_today" in hidden, Modifier.weight(1f)) { push(Route.AllTx(false)) }
@@ -195,7 +202,7 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
         if (recent.isEmpty()) item { Text("لا توجد حركات بعد", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(recent.take(8), key = { "c" + it.tx.id }) { r ->
             val debt = r.tx.type == "DEBT"
-            TxCard(r.debtorName ?: "", "الزبون", !debt, if (debt) "دين" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, cur) { push(Route.Debtor(r.tx.debtorId)) }
+            TxCard(r.debtorName ?: "", "الزبون", !debt, if (debt) "دين" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, if (r.tx.currency.isBlank()) cur else r.tx.currency) { push(Route.Debtor(r.tx.debtorId)) }
         }
         item {
             Row(Modifier.fillMaxWidth().clickable { push(Route.AllTx(true)) }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +213,7 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
         if (recentS.isEmpty()) item { Text("لا توجد حركات بعد", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(recentS.take(8), key = { "s" + it.tx.id }) { r ->
             val bill = r.tx.type == "SUPPLY_BILL"
-            TxCard(r.supplierName ?: "", "المورد", !bill, if (bill) "فاتورة" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, cur) { push(Route.Supplier(r.tx.supplierId)) }
+            TxCard(r.supplierName ?: "", "المورد", !bill, if (bill) "فاتورة" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, if (r.tx.currency.isBlank()) cur else r.tx.currency) { push(Route.Supplier(r.tx.supplierId)) }
         }
     }
 }
@@ -222,13 +229,13 @@ fun TxListScreen(vm: AppVm, suppliers: Boolean, onBack: () -> Unit, push: (Route
             if (recentS.isEmpty()) item { Text("لا توجد حركات بعد", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(recentS, key = { it.tx.id }) { r ->
                 val bill = r.tx.type == "SUPPLY_BILL"
-                TxCard(r.supplierName ?: "", "المورد", !bill, if (bill) "فاتورة" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, cur) { push(Route.Supplier(r.tx.supplierId)) }
+                TxCard(r.supplierName ?: "", "المورد", !bill, if (bill) "فاتورة" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, if (r.tx.currency.isBlank()) cur else r.tx.currency) { push(Route.Supplier(r.tx.supplierId)) }
             }
         } else {
             if (recent.isEmpty()) item { Text("لا توجد حركات بعد", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(recent, key = { it.tx.id }) { r ->
                 val debt = r.tx.type == "DEBT"
-                TxCard(r.debtorName ?: "", "الزبون", !debt, if (debt) "دين" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, cur) { push(Route.Debtor(r.tx.debtorId)) }
+                TxCard(r.debtorName ?: "", "الزبون", !debt, if (debt) "دين" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, if (r.tx.currency.isBlank()) cur else r.tx.currency) { push(Route.Debtor(r.tx.debtorId)) }
             }
         }
     }
