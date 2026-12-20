@@ -76,7 +76,11 @@ jobs:
           if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
             echo "$KS_B64" | base64 -d > ~/.signing/release.jks
             printf %s "$KS_PW" > ~/.signing/pw
-            echo "signing: from secrets"
+            echo "signing: from secrets, decoded bytes: $(wc -c < ~/.signing/release.jks) (expected about 2754)"
+            if ! keytool -list -keystore ~/.signing/release.jks -storepass "$KS_PW" >/tmp/kt.txt 2>&1; then
+              echo "::error::ANDROID_KEYSTORE_B64 غير مكتمل أو كلمة المرور لا تطابقه"; head -2 /tmp/kt.txt | sed "s/$KS_PW/***/g"; exit 1
+            fi
+            echo "signing: key store is valid"
           elif [ -s ~/.signing/release.jks ] && [ -s ~/.signing/pw ]; then
             echo "signing: restored from cache"
           else
