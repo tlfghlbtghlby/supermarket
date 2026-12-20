@@ -35,7 +35,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - uses: actions/setup-go@v5
         with:
@@ -92,7 +92,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android-native
-        run: gradle :app:assembleDebug :admin:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleDebug :admin:assembleDebug :app:bundleRelease --stacktrace --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
@@ -107,3 +107,8 @@ jobs:
           path: android-native/admin/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SupermarketNative-Play-AAB
+          path: android-native/app/build/outputs/bundle/release/*.aab

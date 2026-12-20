@@ -251,7 +251,7 @@ fun AuthScreen(vm: AppVm) {
     ) {
         Spacer(Modifier.height(40.dp))
         Image(
-            painterResource(R.drawable.ic_launcher), null,
+            painterResource(R.drawable.app_logo), null,
             Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).padding(4.dp),
         )
         Text("دفتر ديون السوبرماركت", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
