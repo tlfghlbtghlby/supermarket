@@ -172,6 +172,15 @@ class Api(ctx: Context) {
 
     suspend fun accessTokenOrNull(): String? = try { freshToken() } catch (e: AuthException) { null }
 
+    /** هل الحساب الحالي حساب إدارة؟ (حسابات الإدارة لا تدخل التطبيق العادي) */
+    suspend fun isAdmin(): Boolean {
+        val r = authed { tok ->
+            Request.Builder().url("${Config.URL}/rest/v1/rpc/am_i_admin").header("apikey", Config.KEY).header("Authorization", "Bearer $tok")
+                .post(body(buildJsonObject { })).build()
+        }
+        return r.body.trim() == "true"
+    }
+
     private suspend fun authed(build: (String) -> Request): Raw {
         var r = raw(build(freshToken()))
         if (r.code == 401) {

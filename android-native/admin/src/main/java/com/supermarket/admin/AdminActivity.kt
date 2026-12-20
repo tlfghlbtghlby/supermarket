@@ -108,6 +108,16 @@ class AdminVm(app: Application) : AndroidViewModel(app) {
         load()
     }
 
+    fun signup(email: String, pw: String) = launch {
+        api.signUp(email.trim().lowercase(), pw)
+        say("تم إنشاء الحساب. أخبر Claude ليفعّله مديراً، ثم سجّل الدخول.")
+    }
+
+    fun changePw(current: String, newPw: String) = launch {
+        api.changePassword(api.email, current, newPw)
+        say("تم تغيير كلمة المرور")
+    }
+
     fun logout() { api.signOut(); loggedIn.value = false; shops.value = emptyList() }
 
     private suspend fun load() {
@@ -212,6 +222,8 @@ private fun LoginScreen(vm: AdminVm) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     var user by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
+    var pw2 by remember { mutableStateOf("") }
+    var signup by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(Violet.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.AdminPanelSettings, null, tint = Violet, modifier = Modifier.size(46.dp))
@@ -224,10 +236,20 @@ private fun LoginScreen(vm: AdminVm) {
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(pw, { pw = it }, label = { Text("كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = { vm.login(user, pw) }, enabled = !loading && user.isNotBlank() && pw.length >= 6, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
-            if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("دخول", fontSize = 17.sp)
+        if (signup) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(pw2, { pw2 = it }, label = { Text("أعد كتابة كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
         }
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = { if (signup) vm.signup(user, pw) else vm.login(user, pw) },
+            enabled = !loading && user.isNotBlank() && pw.length >= 8 && (!signup || (pw == pw2 && user.contains("@"))),
+            modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+        ) {
+            if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(if (signup) "إنشاء الحساب" else "دخول", fontSize = 17.sp)
+        }
+        TextButton(onClick = { signup = !signup }) { Text(if (signup) "لدي حساب، تسجيل الدخول" else "إنشاء حساب مدير جديد") }
     }
 }
 
@@ -240,6 +262,7 @@ private fun ShopsScreen(vm: AdminVm) {
     var sel by remember { mutableStateOf<Shop?>(null) }
     var menu by remember { mutableStateOf(false) }
     var addAdmin by remember { mutableStateOf(false) }
+    var chPw by remember { mutableStateOf(false) }
     val list = remember(shops, q) {
         val t = q.trim().lowercase()
         if (t.isEmpty()) shops else shops.filter { it.name.lowercase().contains(t) || it.code.lowercase().contains(t) || it.phone.contains(t) || it.login.contains(t) || it.ownerName.lowercase().contains(t) }
@@ -256,6 +279,7 @@ private fun ShopsScreen(vm: AdminVm) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("إضافة مدير") }, onClick = { menu = false; addAdmin = true })
+                    DropdownMenuItem(text = { Text("تغيير كلمة المرور") }, onClick = { menu = false; chPw = true })
                     DropdownMenuItem(text = { Text("تسجيل الخروج") }, onClick = { menu = false; vm.logout() })
                 }
             }
@@ -275,6 +299,21 @@ private fun ShopsScreen(vm: AdminVm) {
     sel?.let { cur ->
         val live = shops.firstOrNull { it.owner == cur.owner } ?: cur
         ModalBottomSheet(onDismissRequest = { sel = null }, containerColor = MaterialTheme.colorScheme.surface) { ShopDetail(vm, live) }
+    }
+    if (chPw) {
+        var cur by remember { mutableStateOf("") }
+        var nw by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { chPw = false }, title = { Text("تغيير كلمة المرور") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(cur, { cur = it }, singleLine = true, label = { Text("كلمة المرور الحالية") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    OutlinedTextField(nw, { nw = it }, singleLine = true, label = { Text("كلمة المرور الجديدة (8 أحرف فأكثر)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.changePw(cur, nw); chPw = false }, enabled = cur.isNotEmpty() && nw.length >= 8) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { chPw = false }) { Text("إلغاء") } },
+        )
     }
     if (addAdmin) {
         var em by remember { mutableStateOf("") }

@@ -39,6 +39,33 @@ class AdminApi(ctx: Context) {
         val (code, text) = call(Request.Builder().url("$SB_URL/auth/v1/token?grant_type=password").header("apikey", SB_KEY).post(body).build())
         if (code != 200) throw ApiErr(code, if (code == 400) "الحساب أو كلمة المرور غير صحيحة" else "تعذر تسجيل الدخول")
         save(json.parseToJsonElement(text).jsonObject)
+        prefs.edit().putString("email", email).apply()
+    }
+
+    val email: String get() = prefs.getString("email", "") ?: ""
+
+    /** إنشاء حساب جديد (يصبح مديراً بعد أن يفعّله المسؤول من الخادم) */
+    suspend fun signUp(email: String, password: String) {
+        val body = buildJsonObject {
+            put("email", email); put("password", password)
+            put("data", buildJsonObject { put("store_name", "إدارة"); put("owner_name", "مدير") })
+        }.toString().toRequestBody(jsonType)
+        val (code, text) = call(Request.Builder().url("$SB_URL/auth/v1/signup").header("apikey", SB_KEY).post(body).build())
+        if (code !in 200..299) {
+            val m = try { json.parseToJsonElement(text).jsonObject.let { it.str("msg") ?: it.str("message") ?: "" } } catch (_: Exception) { "" }
+            throw ApiErr(code, if (m.contains("already", true) || m.contains("registered", true)) "هذا البريد مسجّل مسبقاً، ارجع وسجّل الدخول" else if (m.contains("password", true)) "كلمة المرور ضعيفة، اختر كلمة أطول" else "تعذر إنشاء الحساب")
+        }
+    }
+
+    suspend fun changePassword(email: String, current: String, newPw: String) {
+        val b = buildJsonObject { put("email", email); put("password", current) }.toString().toRequestBody(jsonType)
+        val (c1, t1) = call(Request.Builder().url("$SB_URL/auth/v1/token?grant_type=password").header("apikey", SB_KEY).post(b).build())
+        if (c1 != 200) throw ApiErr(c1, "كلمة المرور الحالية غير صحيحة")
+        save(json.parseToJsonElement(t1).jsonObject)
+        val tok = token()
+        val u = buildJsonObject { put("password", newPw) }.toString().toRequestBody(jsonType)
+        val (c2, _) = call(Request.Builder().url("$SB_URL/auth/v1/user").header("apikey", SB_KEY).header("Authorization", "Bearer $tok").put(u).build())
+        if (c2 !in 200..299) throw ApiErr(c2, "تعذر تغيير كلمة المرور، اختر كلمة أطول وأقوى")
     }
 
     fun signOut() { prefs.edit().clear().apply() }

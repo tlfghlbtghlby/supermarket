@@ -165,6 +165,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     suspend fun login(id: String, pw: String) {
         api.signIn(authEmail(id), pw)
+        val admin = try { api.isAdmin() } catch (e: Exception) { false }
+        if (admin) { api.signOut(); throw AuthException("الحساب أو كلمة المرور غير صحيحة") }
         afterAuth()
     }
 
