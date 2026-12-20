@@ -74,6 +74,7 @@ jobs:
         run: |
           mkdir -p ~/.signing
           if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
+            KS_B64="${KS_B64%%#*}"   # الرموز # في النهاية حارس يمنع قصّ آخر حرف من النص
             echo "$KS_B64" | base64 -d > ~/.signing/release.jks
             printf %s "$KS_PW" > ~/.signing/pw
             echo "signing: from secrets, decoded bytes: $(wc -c < ~/.signing/release.jks) (expected about 2754)"
