@@ -13,11 +13,27 @@ android {
         applicationId = "com.supermarket.debtbook.kt"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0.0"
     }
 
+    // توقيع ثابت: إن وُجد مفتاح التوقيع في أسرار GitHub يُستعمل لكل بناء، فيمكن تثبيت كل نسخة فوق السابقة
+    val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+    if (ksPath != null && file(ksPath).exists()) {
+        signingConfigs {
+            create("shared") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("ANDROID_KEY_PASSWORD")
+                keyAlias = "supermarket"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("shared")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }

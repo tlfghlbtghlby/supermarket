@@ -57,7 +57,15 @@ jobs:
           mkdir -p ../app/libs
           gomobile bind -target=android/arm64,android/arm -androidapi 24 -ldflags="-s -w" -o ../app/libs/wa.aar .
 
+      - name: Prepare signing key (if configured)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; fi
+
       - name: Build debug APK
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         working-directory: android-native
         run: gradle assembleDebug --stacktrace --no-daemon
 
