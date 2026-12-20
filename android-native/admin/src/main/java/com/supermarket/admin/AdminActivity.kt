@@ -151,6 +151,16 @@ class AdminVm(app: Application) : AndroidViewModel(app) {
         say(if (ended) "تم إنهاء جلسة الجهاز" else "تمت إعادة الجهاز")
     }
 
+    val channel = MutableStateFlow("")
+    fun loadChannel() = launch { channel.value = (api.rpc("app_setting", buildJsonObject { put("p_key", "telegram_channel") }) as? JsonPrimitive)?.content ?: "" }
+    fun saveChannel(v: String) = launch {
+        val t = v.trim()
+        if (t.isNotEmpty() && !Regex("^https://(t|telegram)\\.me/[A-Za-z0-9_+/-]{3,64}$").matches(t)) { say("الرابط غير صحيح، مثال: https://t.me/اسم_القناة"); return@launch }
+        api.rpc("admin_set_setting", buildJsonObject { put("p_key", "telegram_channel"); put("p_value", t) })
+        channel.value = t
+        say(if (t.isEmpty()) "تم الرجوع للقناة الافتراضية" else "تم حفظ رابط القناة")
+    }
+
     fun promote(email: String) = launch {
         api.rpc("admin_promote", buildJsonObject { put("p_email", email.trim()) })
         say("تمت إضافة المدير")
@@ -250,6 +260,7 @@ private fun ShopsScreen(vm: AdminVm) {
     var menu by remember { mutableStateOf(false) }
     var addAdmin by remember { mutableStateOf(false) }
     var chPw by remember { mutableStateOf(false) }
+    var chan by remember { mutableStateOf(false) }
     val list = remember(shops, q) {
         val t = q.trim().lowercase()
         if (t.isEmpty()) shops else shops.filter { it.name.lowercase().contains(t) || it.code.lowercase().contains(t) || it.phone.contains(t) || it.login.contains(t) || it.ownerName.lowercase().contains(t) }
@@ -266,6 +277,7 @@ private fun ShopsScreen(vm: AdminVm) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("إضافة مدير") }, onClick = { menu = false; addAdmin = true })
+                    DropdownMenuItem(text = { Text("قناة التليكرام") }, onClick = { menu = false; vm.loadChannel(); chan = true })
                     DropdownMenuItem(text = { Text("تغيير كلمة المرور") }, onClick = { menu = false; chPw = true })
                     DropdownMenuItem(text = { Text("تسجيل الخروج") }, onClick = { menu = false; vm.logout() })
                 }
@@ -300,6 +312,19 @@ private fun ShopsScreen(vm: AdminVm) {
             },
             confirmButton = { TextButton(onClick = { vm.changePw(cur, nw); chPw = false }, enabled = cur.isNotEmpty() && nw.length >= 8) { Text("حفظ") } },
             dismissButton = { TextButton(onClick = { chPw = false }) { Text("إلغاء") } },
+        )
+    }
+    if (chan) {
+        val cur by vm.channel.collectAsStateWithLifecycle()
+        var url by remember(cur) { mutableStateOf(cur) }
+        AlertDialog(
+            onDismissRequest = { chan = false }, title = { Text("قناة التليكرام") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("الرابط الذي يفتحه المستخدمون من الإعدادات. اتركه فارغاً للرجوع للقناة الافتراضية.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(url, { url = it }, singleLine = true, label = { Text("رابط القناة") }, placeholder = { Text("https://t.me/...") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            } },
+            confirmButton = { TextButton(onClick = { vm.saveChannel(url); chan = false }) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { chan = false }) { Text("إلغاء") } },
         )
     }
     if (addAdmin) {

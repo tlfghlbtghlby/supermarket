@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
@@ -92,6 +93,7 @@ fun Chip(text: String, color: androidx.compose.ui.graphics.Color, icon: androidx
 fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
     val ps by vm.ps.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val p = vm.prefs
     var open by rememberSaveable { mutableStateOf("") }
     var dlg by remember { mutableStateOf("") }
@@ -161,7 +163,7 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
         }
 
         SettingSection("المساعدة والحساب", "الدعم والتواصل وإدارة الحساب", Icons.Default.Help, Gray, open == "help", { open = sec("help") }) {
-            SettingNav(Icons.Default.Send, "قناة التليكرام", "آخر الأخبار والتحديثات", Blue) { openUrl(ctx, "https://t.me/deptstbot") }
+            SettingNav(Icons.Default.Send, "قناة التليكرام", "آخر الأخبار والتحديثات", Blue) { scope.launch { val u = vm.api.appSetting("telegram_channel"); openUrl(ctx, if (u.startsWith("https://t.me/") || u.startsWith("https://telegram.me/")) u else "https://t.me/deptstbot") } }
             SettingNav(Icons.Default.SupportAgent, "التواصل مع الدعم", "نرد عليك عبر واتساب", Green) { openUrl(ctx, "https://wa.me/$SUPPORT_WHATSAPP") }
             SettingNav(Icons.Default.Logout, "تسجيل الخروج", "", Orange) { dlg = "logout" }
             SettingNav(Icons.Default.DeleteForever, "حذف الحساب", "حذف الحساب وكل بياناته نهائياً", danger = true, onClick = page("delete_account"))

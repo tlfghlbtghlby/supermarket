@@ -181,6 +181,15 @@ class Api(ctx: Context) {
         return r.body.trim() == "true"
     }
 
+    /** إعداد عام يحدده المدير (مثل رابط قناة التليكرام). فارغ إن لم يُحدَّد أو تعذّر الجلب */
+    suspend fun appSetting(key: String): String = try {
+        val r = authed { tok ->
+            Request.Builder().url("${Config.URL}/rest/v1/rpc/app_setting").header("apikey", Config.KEY).header("Authorization", "Bearer $tok")
+                .post(body(buildJsonObject { put("p_key", key) })).build()
+        }
+        if (r.code in 200..299) r.body.trim().removeSurrounding("\"") else ""
+    } catch (_: Exception) { "" }
+
     private suspend fun authed(build: (String) -> Request): Raw {
         var r = raw(build(freshToken()))
         if (r.code == 401) {
