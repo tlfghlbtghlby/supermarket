@@ -26,7 +26,16 @@ object WaManager {
     private val listener = object : wa.Listener {
         override fun onQR(code: String) { qrSignal?.complete(Unit) }
         override fun onState(state: String) {
-            if (state.startsWith("log:")) { if (pairing) lastError.value = state.removePrefix("log:").take(140); return }
+            if (state.startsWith("log:")) {
+                if (pairing) {
+                    val raw = state.removePrefix("log:")
+                    lastError.value = if (raw.contains("websocket", true) || raw.contains("EOF", true) || raw.contains("closed", true)) {
+                        pairCode.value = null
+                        "انقطع الاتصال بواتساب قبل اكتمال الربط. تأكد من الرقم مع رمز الدولة (العراق 964) ثم اضغط «الحصول على رمز الربط» من جديد.\n" + raw.takeLast(60)
+                    } else raw.take(140)
+                }
+                return
+            }
             when (state) {
                 "connected" -> { connected.value = true; linked.value = wa.Wa.isLinked(); if (linked.value) { pairCode.value = null; pairing = false } }
                 "paired" -> { linked.value = true; pairCode.value = null; pairing = false; lastError.value = null }
