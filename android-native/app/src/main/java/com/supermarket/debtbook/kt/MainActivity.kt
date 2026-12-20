@@ -195,7 +195,7 @@ fun LockScreen(vm: AppVm) {
 
 @Composable
 fun MainShell(vm: AppVm) {
-    var stack by remember { mutableStateOf<List<Route>>(listOf(Route.Main(0))) }
+    var stack by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = routeStackSaver) { mutableStateOf<List<Route>>(listOf(Route.Main(0))) }
     val pop = { stack = stack.dropLast(1) }
     val push = { r: Route -> stack = stack + r }
     BackHandler(enabled = stack.size > 1) { pop() }
@@ -368,3 +368,34 @@ private fun typographyFor(font: String): Typography {
         labelSmall = t.labelSmall.copy(fontFamily = f),
     )
 }
+
+private fun Route.enc(): String = when (this) {
+    is Route.Main -> "m:$tab"
+    is Route.Debtor -> "d:$id"
+    is Route.Supplier -> "s:$id"
+    is Route.AllTx -> "a:$suppliers"
+    Route.Settings -> "set:"
+    is Route.Trash -> "t:$kind"
+    is Route.Page -> "p:$key"
+    is Route.Pos -> "x:$key"
+}
+
+private fun decRoute(s: String): Route {
+    val v = s.substringAfter(":")
+    return when (s.substringBefore(":")) {
+        "m" -> Route.Main(v.toIntOrNull() ?: 0)
+        "d" -> Route.Debtor(v)
+        "s" -> Route.Supplier(v)
+        "a" -> Route.AllTx(v == "true")
+        "t" -> Route.Trash(v.toIntOrNull() ?: 0)
+        "p" -> Route.Page(v)
+        "x" -> Route.Pos(v)
+        else -> Route.Settings
+    }
+}
+
+/** يحفظ مسار الشاشات حتى لا يعود التطبيق للرئيسية إذا أُعيد إنشاء النافذة (مثلاً بعد الكاميرا) */
+val routeStackSaver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<List<Route>>, ArrayList<String>>(
+    save = { st -> ArrayList(st.value.map { it.enc() }) },
+    restore = { l -> mutableStateOf(l.map { decRoute(it) }.ifEmpty { listOf(Route.Main(0)) }) },
+)

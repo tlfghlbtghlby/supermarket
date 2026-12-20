@@ -215,8 +215,9 @@ fun ProductsScreen(vm: AppVm, onBack: () -> Unit) {
     val cur = currencyLabel(shop?.currency ?: "")
     var q by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("ALL") }
-    var edit by remember { mutableStateOf<RecE?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var editId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val edit = recs.firstOrNull { it.id == editId }
+    var adding by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var del by remember { mutableStateOf<RecE?>(null) }
     val soon = LocalDate.now().plusDays(30).toString()
     val list = recs.map { it to it.prod() }.filter { (_, p) ->
@@ -257,7 +258,7 @@ fun ProductsScreen(vm: AppVm, onBack: () -> Unit) {
                                 if (p.barcode.isNotBlank()) Text("الباركود: ${p.barcode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (p.expiry.isNotBlank()) Text("الانتهاء: ${p.expiry}", style = MaterialTheme.typography.bodySmall, color = if (p.expiry <= soon) DebtRed else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { guard { edit = r } }) { Icon(Icons.Default.Edit, "تعديل") }
+                            IconButton(onClick = { guard { editId = r.id } }) { Icon(Icons.Default.Edit, "تعديل") }
                             IconButton(onClick = { guard { del = r } }) { Icon(Icons.Default.Delete, "حذف") }
                         }
                     }
@@ -267,9 +268,9 @@ fun ProductsScreen(vm: AppVm, onBack: () -> Unit) {
     }
     if (adding || edit != null) {
         val cur0 = edit
-        ProductDialog(cur0?.prod(), cur, recs.map { it.prod() }, { adding = false; edit = null }) { data, again ->
+        ProductDialog(cur0?.prod(), cur, recs.map { it.prod() }, { adding = false; editId = null }) { data, again ->
             if (cur0 == null) vm.run { vm.repo.addRec("product", data); vm.say("تمت إضافة المنتج") } else vm.run { vm.repo.updateRec(cur0.id, data); vm.say("تم الحفظ") }
-            if (!again || cur0 != null) { adding = false; edit = null }
+            if (!again || cur0 != null) { adding = false; editId = null }
             again && cur0 == null
         }
     }
@@ -283,15 +284,15 @@ fun ProductsScreen(vm: AppVm, onBack: () -> Unit) {
 
 @Composable
 private fun ProductDialog(init: Prod?, cur: String, all: List<Prod>, onDismiss: () -> Unit, onSave: (JsonObject, Boolean) -> Boolean) {
-    var key by remember { mutableStateOf(0) }
-    var name by remember(key) { mutableStateOf(init?.name ?: "") }
-    var buy by remember(key) { mutableStateOf(init?.buy?.let { if (it == 0.0) "" else fmtQty(it).replace(",", "") } ?: "") }
-    var sell by remember(key) { mutableStateOf(init?.sell?.let { if (it == 0.0) "" else fmtQty(it).replace(",", "") } ?: "") }
-    var qty by remember(key) { mutableStateOf(init?.qty?.let { fmtQty(it).replace(",", "") } ?: "") }
-    var barcode by remember(key) { mutableStateOf(init?.barcode ?: "") }
-    var expiry by remember(key) { mutableStateOf(init?.expiry ?: "") }
-    var notes by remember(key) { mutableStateOf(init?.notes ?: "") }
-    var again by remember { mutableStateOf(false) }
+    var key by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var name by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.name ?: "") }
+    var buy by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.buy?.let { if (it == 0.0) "" else fmtQty(it).replace(",", "") } ?: "") }
+    var sell by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.sell?.let { if (it == 0.0) "" else fmtQty(it).replace(",", "") } ?: "") }
+    var qty by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.qty?.let { fmtQty(it).replace(",", "") } ?: "") }
+    var barcode by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.barcode ?: "") }
+    var expiry by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.expiry ?: "") }
+    var notes by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.notes ?: "") }
+    var again by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     fun addFrac(f: Double) { qty = fmtQty(((parseAmount(qty) ?: 0.0) + f).coerceAtLeast(0.0)).replace(",", "") }
     val num = KeyboardOptions(keyboardType = KeyboardType.Decimal)
