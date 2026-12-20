@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
         if (app.api.userId != null) {
             app.realtime.start()
             app.engine.kick()
+            lockVm?.deviceHeartbeat()
         }
         ticker = lifecycleScope.launch {
             while (true) {

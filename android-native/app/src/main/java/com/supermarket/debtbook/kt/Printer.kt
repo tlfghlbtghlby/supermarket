@@ -33,7 +33,7 @@ object Printer {
         return try { ad.bondedDevices.toList() } catch (e: SecurityException) { emptyList() }
     }
 
-    fun renderReceipt(title: String, sub: String, lines: List<ReceiptLine>, footer: String, width: Int, fixOrientation: Boolean, font: Typeface? = null): Bitmap {
+    fun renderReceipt(title: String, sub: String, lines: List<ReceiptLine>, footer: String, width: Int, fixOrientation: Boolean, font: Typeface? = null, logo: Bitmap? = null): Bitmap {
         val pad = 8f
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.BLACK; textSize = 26f; typeface = font ?: Typeface.DEFAULT }
         val tpB = TextPaint(tp).apply { typeface = Typeface.create(font ?: Typeface.DEFAULT, Typeface.BOLD) }
@@ -51,11 +51,17 @@ object Printer {
         }
         parts += layout("-".repeat(40), tp, Layout.Alignment.ALIGN_CENTER); gap += 2
         if (footer.isNotBlank()) { parts += layout(footer, tp, Layout.Alignment.ALIGN_CENTER); gap += 4 }
-        val h = (pad * 2 + parts.sumOf { it.height } + gap.sum() + 40).toInt()
+        val logoH = if (logo != null) (logo.height * minOf(width / 2f, logo.width.toFloat()) / logo.width).toInt() + 8 else 0
+        val h = (pad * 2 + parts.sumOf { it.height } + gap.sum() + 40 + logoH).toInt()
         val bmp = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(AColor.WHITE)
         var y = pad
+        if (logo != null) {
+            val lw = minOf(width / 2f, logo.width.toFloat()); val lh = (logo.height * lw / logo.width).toInt().coerceAtLeast(1)
+            c.drawBitmap(Bitmap.createScaledBitmap(logo, lw.toInt(), lh, true), (width - lw) / 2f, y, null)
+            y += lh + 8
+        }
         parts.forEachIndexed { i, l ->
             c.save(); c.translate(pad, y); l.draw(c); c.restore()
             y += l.height + gap[i]

@@ -82,7 +82,24 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun forceSync() = engine.kick(true)
 
+    fun deviceId(): String = ui.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also { ui.edit().putString("device_id", it).apply() }
+
+    /** تسجيل هذا الجهاز وتحديث آخر نشاط، وتسجيل الخروج إن أُنهيت جلسته من جهاز آخر */
+    fun deviceHeartbeat(fresh: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                val name = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+                if (!fresh && repo.isThisDeviceTerminated(deviceId())) { say("تم إنهاء جلسة هذا الجهاز من جهاز آخر"); logout(); return@launch }
+                repo.registerDevice(deviceId(), name, "Android ${android.os.Build.VERSION.RELEASE}", fresh)
+            } catch (_: Exception) { }
+        }
+    }
+
     private fun ctx() = getApplication<Application>()
+
+    private fun thermalLogo() = if (ps.value.bool(K.THERMAL_LOGO)) Logo.load(ctx()) else null
+
+    fun pdfLogo() = if (ps.value.bool(K.PDF_LOGO)) Logo.load(ctx()) else null
 
     private fun widthPx() = if (ps.value.str(K.PRINTER_TYPE, "58") == "80") Printer.WIDTH_80 else Printer.WIDTH_58
 
@@ -94,7 +111,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     suspend fun printTest() {
         val sh = shop.value
-        printBitmap(Printer.renderReceipt(sh?.storeName ?: "المحل", "طباعة تجريبية", listOf(ReceiptLine("الحالة", "الطابعة تعمل ✓")), "", widthPx(), ps.value.bool(K.FIX_ORIENTATION)))
+        printBitmap(Printer.renderReceipt(sh?.storeName ?: "المحل", "طباعة تجريبية", listOf(ReceiptLine("الحالة", "الطابعة تعمل ✓")), "", widthPx(), ps.value.bool(K.FIX_ORIENTATION), logo = thermalLogo()))
     }
 
     /** وصل حركة زبون */
@@ -109,7 +126,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             ReceiptLine("التاريخ", fmtDateTime(tx.occurredAt)),
         ) + (if (tx.notes.isNotBlank()) listOf(ReceiptLine("ملاحظة", tx.notes)) else emptyList())
         val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
-        printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "شكراً لكم", widthPx(), ps.value.bool(K.FIX_ORIENTATION)))
+        printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "شكراً لكم", widthPx(), ps.value.bool(K.FIX_ORIENTATION), logo = thermalLogo()))
     }
 
     /** كشف حساب زبون */
@@ -121,7 +138,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         txs.take(25).forEach { lines += ReceiptLine(fmtDate(it.occurredAt) + (if (it.type == "DEBT") " دين" else " تسديد"), fmtMoney(it.amount)) }
         lines += ReceiptLine("الرصيد المستحق", "${fmtMoney(balance)} $cur", true)
         val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
-        printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "", widthPx(), ps.value.bool(K.FIX_ORIENTATION)))
+        printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "", widthPx(), ps.value.bool(K.FIX_ORIENTATION), logo = thermalLogo()))
     }
 
     /** يسجّل حركة للزبون ثم يرسل الرسالة حسب الإعدادات */
@@ -163,6 +180,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
         a.realtime.start()
         engine.kick(true)
+        deviceHeartbeat(fresh = true)
     }
 
     fun logout() {

@@ -129,6 +129,14 @@ class Api(ctx: Context) {
         }
     }
 
+    /** التحقق من كلمة المرور الحالية دون تغيير شيء */
+    suspend fun verifyPassword(pw: String) {
+        val em = email ?: throw AuthException("سجّل الدخول من جديد ثم أعد المحاولة")
+        val chk = raw(base("/auth/v1/token?grant_type=password").post(body(buildJsonObject { put("email", em); put("password", pw) })).build())
+        if (chk.code != 200) throw AuthException("كلمة المرور غير صحيحة")
+        saveSession(json.parseToJsonElement(chk.body).jsonObject)
+    }
+
     suspend fun signOut() {
         val tok = prefs.getString("access", null)
         clearSession()

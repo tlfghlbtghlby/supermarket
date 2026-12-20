@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -146,8 +147,7 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             SettingToggle(Icons.Default.BluetoothConnected, "الاتصال التلقائي بالطابعة", "الاتصال بآخر طابعة عند فتح التطبيق", ps.bool(K.AUTO_CONNECT)) { p.set(K.AUTO_CONNECT, it) }
             SettingToggle(Icons.Default.Receipt, "طباعة الحركة بعد الإضافة", "طباعة وصل تلقائي بعد كل حركة", ps.bool(K.PRINT_AFTER_ADD)) { p.set(K.PRINT_AFTER_ADD, it) }
             SettingNav(Icons.Default.Phone, "رقم هاتف الفاتورة", ps.str(K.INVOICE_PHONE).ifEmpty { "يظهر أسفل الفاتورة" }, Teal, onClick = page("invoice_phone"))
-            SettingToggle(Icons.Default.Image, "إضافة شعار لملفات PDF", "", ps.bool(K.PDF_LOGO)) { p.set(K.PDF_LOGO, it) }
-            SettingToggle(Icons.Default.Image, "إضافة شعار للطابعة الحرارية", "", ps.bool(K.THERMAL_LOGO)) { p.set(K.THERMAL_LOGO, it) }
+            SettingNav(Icons.Default.Image, "شعار المحل", "للـ PDF والطابعة الحرارية", Teal, onClick = page("logo"))
         }
 
         SettingSection("الرسائل والربط", "واتساب وSMS وبوت التليكرام وقوالب الرسائل", Icons.Default.Chat, Green, open == "msg", { open = sec("msg") }) {
@@ -162,15 +162,11 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             SettingNav(Icons.Default.Send, "قناة التليكرام", "آخر الأخبار والتحديثات", Blue) { openUrl(ctx, "https://t.me/deptstbot") }
             SettingNav(Icons.Default.SupportAgent, "التواصل مع الدعم", "نرد عليك عبر واتساب", Green) { openUrl(ctx, "https://wa.me/$SUPPORT_WHATSAPP") }
             SettingNav(Icons.Default.Logout, "تسجيل الخروج", "", Orange) { dlg = "logout" }
-            SettingNav(Icons.Default.DeleteForever, "حذف الحساب", "حذف الحساب وكل بياناته نهائياً", danger = true) { dlg = "delete" }
+            SettingNav(Icons.Default.DeleteForever, "حذف الحساب", "حذف الحساب وكل بياناته نهائياً", danger = true, onClick = page("delete_account"))
         }
     }
 
     if (dlg == "logout") ConfirmDialog("تسجيل الخروج", "سيتم الخروج من الحساب على هذا الجهاز. تأكد أن كل بياناتك تمت مزامنتها قبل الخروج.", "خروج", { dlg = "" }) { dlg = ""; vm.logout() }
-    if (dlg == "delete") ConfirmDialog("حذف الحساب", "لحذف الحساب نهائياً سنفتح محادثة الدعم لتأكيد الطلب.", "فتح المحادثة", { dlg = "" }) {
-        dlg = ""
-        openUrl(ctx, "https://wa.me/$SUPPORT_WHATSAPP?text=" + Uri.encode("السلام عليكم، أرغب بحذف حسابي في تطبيق دفتر ديون السوبرماركت.\nرمز حسابي: ${vm.shop.value?.shopCode ?: ""}"))
-    }
 }
 
 fun openUrl(ctx: android.content.Context, url: String) {
@@ -225,6 +221,8 @@ fun SettingsPage(vm: AppVm, key: String, onBack: () -> Unit) {
         "telegram" -> SubScreen("ربط بوت التليكرام", onBack) { TelegramCard(vm) }
         "printer" -> PrinterPage(vm, onBack)
         "invoice_phone" -> InvoicePhonePage(vm, onBack)
+        "delete_account" -> DeleteAccountPage(vm, onBack)
+        "logo" -> LogoPage(vm, onBack)
         else -> SubScreen("", onBack) { Text("غير متوفرة") }
     }
 }
@@ -279,18 +277,81 @@ private fun AccountsPage(vm: AppVm, onBack: () -> Unit) {
 
 @Composable
 private fun DevicesPage(vm: AppVm, onBack: () -> Unit) {
+    var list by remember { mutableStateOf<List<JsonObject>?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var kill by remember { mutableStateOf<JsonObject?>(null) }
+    val me = vm.deviceId()
+    fun load() { vm.run { try { list = vm.repo.devices(); err = null } catch (e: Exception) { err = friendlyError(e) } } }
+    LaunchedEffect(Unit) { load() }
     SubScreen("الأجهزة المرتبطة", onBack) {
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBox(Icons.Default.Smartphone, Green, 46)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text("${Build.MANUFACTURER} ${Build.MODEL}", fontWeight = FontWeight.Bold)
-                    Text("هذا الجهاز", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (list == null && err == null) CircularProgressIndicator()
+        list?.forEach { d ->
+            val mine = d.s("device_id") == me
+            val ended = d.b("is_terminated")
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconBox(Icons.Default.Smartphone, if (ended) Gray else Green, 46)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(d.s("name").ifEmpty { "جهاز" } + if (mine) " (هذا الجهاز)" else "", fontWeight = FontWeight.Bold)
+                        Text("آخر نشاط: " + fmtDateTime(d.sn("last_active_at") ?: d.s("created_at")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            if (d.b("is_main")) Chip("الجهاز المسؤول", Green)
+                            if (ended) Chip("أُنهيت جلسته", Red)
+                        }
+                    }
+                    if (!mine && !ended) TextButton(onClick = { kill = d }) { Text("إنهاء", color = Red) }
                 }
-                Chip("الجهاز المسؤول", Green)
             }
         }
-        Text("يمكنك الدخول بنفس الحساب من أي جهاز آخر وستتزامن البيانات تلقائياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("يمكنك الدخول بنفس الحساب من أي جهاز وستتزامن البيانات تلقائياً. إنهاء جلسة جهاز يُخرجه من الحساب.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    kill?.let { d ->
+        ConfirmDialog("إنهاء الجلسة", "سيُخرَج هذا الجهاز من الحساب.", "إنهاء", { kill = null }) {
+            kill = null
+            vm.run(onDone = { load() }) { vm.repo.terminateDevice(d.s("id")) }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAccountPage(vm: AppVm, onBack: () -> Unit) {
+    var pw by remember { mutableStateOf("") }
+    var ok by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    SubScreen("حذف الحساب", onBack) {
+        Text("سيُحذف حسابك وكل زبائنك وموردينك وحركاتك نهائياً من كل الأجهزة ولا يمكن التراجع. احفظ نسخة احتياطية أولاً إن أردت.", color = Red)
+        OutlinedTextField(pw, { pw = it }, label = { Text("أدخل كلمة المرور للتأكيد") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(ok, { ok = it }); Text("أفهم أن الحذف نهائي") }
+        Button(
+            enabled = ok && pw.isNotBlank() && !busy,
+            colors = ButtonDefaults.buttonColors(containerColor = Red),
+            onClick = {
+                busy = true
+                vm.run(onDone = { vm.logout() }) { try { vm.repo.deleteAccount(pw) } catch (e: Exception) { busy = false; throw e } }
+            },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) { Text("حذف الحساب نهائياً") }
+    }
+}
+
+@Composable
+private fun LogoPage(vm: AppVm, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val ps by vm.ps.collectAsStateWithLifecycle()
+    var ver by remember { mutableIntStateOf(0) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        vm.run(onDone = { ver++; vm.say("تم حفظ الشعار") }) { withContext(Dispatchers.IO) { Logo.save(ctx, uri) } }
+    }
+    val bmp = remember(ver) { Logo.load(ctx) }
+    SubScreen("شعار المحل", onBack) {
+        Text("يظهر الشعار أعلى كشف الحساب PDF وأعلى وصل الطابعة الحرارية.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (bmp != null) androidx.compose.foundation.Image(bmp.asImageBitmap(), null, Modifier.fillMaxWidth().height(140.dp))
+        Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (bmp == null) "اختيار صورة الشعار" else "تغيير الشعار") }
+        if (bmp != null) OutlinedButton(onClick = { Logo.delete(ctx); ver++ }, modifier = Modifier.fillMaxWidth()) { Text("حذف الشعار") }
+        SettingToggle(Icons.Default.Image, "إضافة شعار لملفات PDF", "", ps.bool(K.PDF_LOGO)) { vm.prefs.set(K.PDF_LOGO, it) }
+        SettingToggle(Icons.Default.Image, "إضافة شعار للطابعة الحرارية", "", ps.bool(K.THERMAL_LOGO)) { vm.prefs.set(K.THERMAL_LOGO, it) }
     }
 }
 
@@ -350,7 +411,7 @@ private fun BackupPage(vm: AppVm, onBack: () -> Unit) {
         vm.run(onDone = { vm.say("تم حفظ النسخة الاحتياطية") }) {
             withContext(Dispatchers.IO) {
                 val j = buildJsonObject {
-                    put("app", "debtbook"); put("version", 1); put("exportedAt", nowIso())
+                    put("app", "debtbook"); put("version", 1); put("owner", vm.api.userId ?: ""); put("exportedAt", nowIso())
                     put("customers", buildJsonArray { dao.allDebtors().forEach { add(buildJsonObject { put("id", it.id); put("name", it.name); put("phone", it.phone); put("phone2", it.phone2); put("address", it.address); put("notes", it.notes); put("creditLimit", it.creditLimit); put("deleted", it.deletedAt != null) }) } })
                     put("customerTransactions", buildJsonArray { dao.allTx().forEach { add(buildJsonObject { put("id", it.id); put("customerId", it.debtorId); put("type", it.type); put("amount", it.amount); put("date", it.occurredAt); put("description", it.description); put("notes", it.notes); put("method", it.paymentMethod); put("deleted", it.deletedAt != null) }) } })
                     put("suppliers", buildJsonArray { dao.allSuppliers().forEach { add(buildJsonObject { put("id", it.id); put("name", it.name); put("company", it.companyName); put("phone", it.phone); put("phone2", it.phone2); put("category", it.category); put("notes", it.notes); put("creditLimit", it.creditLimit); put("deleted", it.deletedAt != null) }) } })
@@ -360,10 +421,19 @@ private fun BackupPage(vm: AppVm, onBack: () -> Unit) {
             }
         }
     }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        vm.run {
+            val text = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "" }
+            val n = try { vm.repo.importBackup(text) } catch (e: IllegalArgumentException) { throw e } catch (e: kotlinx.serialization.SerializationException) { throw IllegalArgumentException("الملف غير صالح") }
+            vm.say(if (n == 0) "لا توجد عناصر جديدة للاستعادة" else "تمت استعادة $n عنصراً")
+        }
+    }
     SubScreen("النسخ الاحتياطي والاستعادة", onBack) {
         Text("بياناتك محفوظة تلقائياً وآمنة على حسابك. يمكنك أيضاً حفظ نسخة كاملة كملف على جهازك.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { launcher.launch("debtbook-backup-${java.time.LocalDate.now()}.json") }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Default.Download, null); Text("  حفظ نسخة احتياطية") }
-        Text("استرجاع حساب كامل يتم تلقائياً بتسجيل الدخول من أي جهاز، وللمحذوفات استخدم سلة المحذوفات.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Default.Upload, null); Text("  استعادة من ملف") }
+        Text("الاستعادة تضيف العناصر غير الموجودة فقط ولا تحذف شيئاً. والدخول من أي جهاز يسترجع كل بياناتك تلقائياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

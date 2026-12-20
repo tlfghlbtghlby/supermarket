@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -336,6 +337,18 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
     var dialog by remember { mutableStateOf<String?>(null) }
     var delTx by remember { mutableStateOf<TxE?>(null) }
 
+    val pdfPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val en = entity
+        if (uri != null && en != null) vm.run(onDone = { vm.say("تم حفظ الملف") }) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ctx.contentResolver.openOutputStream(uri)?.use { o ->
+                    Pdf.statement(o, shop?.storeName ?: "", ps.str(K.INVOICE_PHONE).ifBlank { shop?.phone ?: "" }, "الزبون", en.name, cur,
+                        txs.reversed().map { Triple(fmtDate(it.occurredAt), (if (it.type == "DEBT") "دين" else "تسديد") + (if (it.description.isNotBlank()) " - " + it.description else ""), fmtMoney(it.amount)) },
+                        "الرصيد المستحق", row?.balance ?: 0.0, vm.pdfLogo())
+                }
+            }
+        }
+    }
     LaunchedEffect(entity?.deletedAt) { if (entity?.deletedAt != null) onBack() }
     val e = entity
     if (e == null) {
@@ -351,6 +364,7 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 title = { Text(e.name) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
                 actions = {
+                    IconButton(onClick = { pdfPicker.launch("statement-${e.name}.pdf") }) { Icon(Icons.Default.PictureAsPdf, "PDF") }
                     IconButton(onClick = { vm.run { vm.printStatement(e, txs, balance); vm.say("تمت الطباعة") } }) { Icon(Icons.Default.Print, "طباعة") }
                     IconButton(onClick = { guard { dialog = "edit" } }) { Icon(Icons.Default.Edit, "تعديل") }
                     IconButton(onClick = { guard { dialog = if (ps.bool(K.PW_DEL_CUSTOMER) && vm.prefs.hasPassword("customer")) "trashpw" else "trash" } }) { Icon(Icons.Default.Delete, "نقل إلى السلة") }

@@ -4,7 +4,10 @@ import android.app.Application
 import androidx.room.Room
 import androidx.room.withTransaction
 import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -270,6 +273,102 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
             })
         }
         engine.onLocalWrite()
+    }
+
+    // ---------- الأجهزة ----------
+    suspend fun registerDevice(deviceId: String, name: String, info: String, reset: Boolean = false) {
+        val owner = uid()
+        try {
+            api.insert("device_sessions", buildJsonObject {
+                put("owner_id", owner); put("device_id", deviceId); put("name", name); put("device_type", "android"); put("device_info", info)
+            })
+        } catch (_: Exception) { /* موجود مسبقاً */ }
+        try { api.patch("device_sessions", "device_id", deviceId, buildJsonObject { put("last_active_at", nowIso()); put("name", name); if (reset) put("is_terminated", false) }) } catch (_: Exception) {}
+    }
+
+    suspend fun devices(): List<JsonObject> =
+        api.select("device_sessions", listOf("select" to "*", "deleted_at" to "is.null", "order" to "last_active_at.desc")).first.map { it.jsonObject }
+
+    suspend fun terminateDevice(rowId: String) {
+        api.patch("device_sessions", "id", rowId, buildJsonObject { put("is_terminated", true) })
+    }
+
+    /** هل أُنهيت جلسة هذا الجهاز من جهاز آخر؟ */
+    suspend fun isThisDeviceTerminated(deviceId: String): Boolean = try {
+        api.select("device_sessions", listOf("select" to "is_terminated", "device_id" to "eq.$deviceId")).first
+            .firstOrNull()?.jsonObject?.b("is_terminated") == true
+    } catch (_: Exception) { false }
+
+    suspend fun deleteAccount(password: String) {
+        api.verifyPassword(password)
+        api.fn("telegram", buildJsonObject { put("action", "delete_account"); put("confirm", "DELETE") }).let {
+            if (it.s("error").isNotEmpty()) throw ApiException(500, "x", "تعذر حذف الحساب، حاول لاحقاً")
+        }
+    }
+
+    // ---------- استعادة نسخة احتياطية ----------
+    /** يعيد عدد العناصر المضافة. العناصر الموجودة أو المحذوفة في الملف تُتجاهل */
+    suspend fun importBackup(text: String): Int {
+        ensureWritable()
+        val root = Json.parseToJsonElement(text).jsonObject
+        if (root.s("app") != "debtbook") throw IllegalArgumentException("هذا الملف ليس نسخة احتياطية من التطبيق")
+        val owner = uid()
+        val sameAccount = root.s("owner") == owner
+        val map = HashMap<String, String>()
+        fun nid(old: String): String = if (sameAccount) old else map.getOrPut(old) { UUID.randomUUID().toString() }
+        fun arr(k: String) = (root[k] as? JsonArray)?.map { it.jsonObject } ?: emptyList()
+        var n = 0
+        db.withTransaction {
+            for (o in arr("customers")) {
+                if (o.b("deleted")) continue
+                val id = nid(o.s("id")); if (dao.debtor(id) != null) continue
+                val cl = o.d("creditLimit")
+                dao.putDebtor(DebtorE(id, o.s("name"), o.s("phone"), o.s("address"), o.s("notes"), cl, nowIso(), phone2 = o.s("phone2")))
+                enqueue("debtors", id, "INSERT", buildJsonObject {
+                    put("id", id); put("owner_id", owner); put("name", o.s("name"))
+                    putNotEmpty("phone", o.s("phone")); putNotEmpty("phone2", o.s("phone2")); putNotEmpty("address", o.s("address")); putNotEmpty("notes", o.s("notes"))
+                    if (cl != null) put("credit_limit", cl)
+                }); n++
+            }
+            for (o in arr("customerTransactions")) {
+                if (o.b("deleted")) continue
+                val id = nid(o.s("id")); val did = nid(o.s("customerId"))
+                if (dao.debtor(did) == null) continue
+                val amt = o.d("amount") ?: continue
+                val date = o.s("date").ifEmpty { nowIso() }
+                dao.putTx(TxE(id, did, o.s("type"), amt, date, o.s("description"), o.s("notes"), o.s("method"), "", nowIso()))
+                enqueue("transactions", id, "INSERT", buildJsonObject {
+                    put("id", id); put("owner_id", owner); put("debtor_id", did); put("type", o.s("type")); put("amount", amt); put("occurred_at", date)
+                    putNotEmpty("payment_method", o.s("method")); putNotEmpty("description", o.s("description")); putNotEmpty("notes", o.s("notes"))
+                }); n++
+            }
+            for (o in arr("suppliers")) {
+                if (o.b("deleted")) continue
+                val id = nid(o.s("id")); if (dao.supplier(id) != null) continue
+                val cl = o.d("creditLimit")
+                dao.putSupplier(SupplierE(id, o.s("name"), o.s("company"), o.s("phone"), o.s("phone2"), o.s("category"), o.s("notes"), cl, nowIso()))
+                enqueue("suppliers", id, "INSERT", buildJsonObject {
+                    put("id", id); put("owner_id", owner); put("name", o.s("name"))
+                    putNotEmpty("company_name", o.s("company")); putNotEmpty("phone", o.s("phone")); putNotEmpty("phone2", o.s("phone2"))
+                    putNotEmpty("category", o.s("category")); putNotEmpty("notes", o.s("notes"))
+                    if (cl != null) put("credit_limit", cl)
+                }); n++
+            }
+            for (o in arr("supplierTransactions")) {
+                if (o.b("deleted")) continue
+                val id = nid(o.s("id")); val sid = nid(o.s("supplierId"))
+                if (dao.supplier(sid) == null) continue
+                val amt = o.d("amount") ?: continue
+                val date = o.s("date").ifEmpty { nowIso() }
+                dao.putSupplierTx(SupplierTxE(id, sid, o.s("type"), amt, date, o.s("description"), o.s("notes"), o.s("method"), "", nowIso()))
+                enqueue("supplier_transactions", id, "INSERT", buildJsonObject {
+                    put("id", id); put("owner_id", owner); put("supplier_id", sid); put("type", o.s("type")); put("amount", amt); put("occurred_at", date)
+                    putNotEmpty("payment_method", o.s("method")); putNotEmpty("description", o.s("description")); putNotEmpty("notes", o.s("notes"))
+                }); n++
+            }
+        }
+        engine.onLocalWrite()
+        return n
     }
 }
 
