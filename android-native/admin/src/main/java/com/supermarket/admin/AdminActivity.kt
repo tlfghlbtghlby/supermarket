@@ -108,11 +108,6 @@ class AdminVm(app: Application) : AndroidViewModel(app) {
         load()
     }
 
-    fun signup(email: String, pw: String) = launch {
-        api.signUp(email.trim().lowercase(), pw)
-        say("تم إنشاء الحساب. أخبر Claude ليفعّله مديراً، ثم سجّل الدخول.")
-    }
-
     fun changePw(current: String, newPw: String) = launch {
         api.changePassword(api.email, current, newPw)
         say("تم تغيير كلمة المرور")
@@ -236,18 +231,13 @@ private fun LoginScreen(vm: AdminVm) {
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(pw, { pw = it }, label = { Text("كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-        if (signup) {
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(pw2, { pw2 = it }, label = { Text("أعد كتابة كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-        }
         Spacer(Modifier.height(18.dp))
         Button(
-            onClick = { if (signup) vm.signup(user, pw) else vm.login(user, pw) },
-            enabled = !loading && user.isNotBlank() && pw.length >= 8 && (!signup || (pw == pw2 && user.contains("@"))),
+            onClick = { vm.login(user, pw) },
+            enabled = !loading && user.isNotBlank() && pw.length >= 6,
             modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
         ) {
-            if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(if (signup) "إنشاء الحساب" else "دخول", fontSize = 17.sp)
+            if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("دخول", fontSize = 17.sp)
         }
     }
 }

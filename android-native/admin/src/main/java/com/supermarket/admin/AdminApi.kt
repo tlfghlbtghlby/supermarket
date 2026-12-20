@@ -44,19 +44,6 @@ class AdminApi(ctx: Context) {
 
     val email: String get() = prefs.getString("email", "") ?: ""
 
-    /** إنشاء حساب جديد (يصبح مديراً بعد أن يفعّله المسؤول من الخادم) */
-    suspend fun signUp(email: String, password: String) {
-        val body = buildJsonObject {
-            put("email", email); put("password", password)
-            put("data", buildJsonObject { put("store_name", "إدارة"); put("owner_name", "مدير") })
-        }.toString().toRequestBody(jsonType)
-        val (code, text) = call(Request.Builder().url("$SB_URL/auth/v1/signup").header("apikey", SB_KEY).post(body).build())
-        if (code !in 200..299) {
-            val m = try { json.parseToJsonElement(text).jsonObject.let { it.str("msg") ?: it.str("message") ?: "" } } catch (_: Exception) { "" }
-            throw ApiErr(code, if (m.contains("already", true) || m.contains("registered", true)) "هذا البريد مسجّل مسبقاً، ارجع وسجّل الدخول" else if (m.contains("password", true)) "كلمة المرور ضعيفة، اختر كلمة أطول" else "تعذر إنشاء الحساب")
-        }
-    }
-
     suspend fun changePassword(email: String, current: String, newPw: String) {
         val b = buildJsonObject { put("email", email); put("password", current) }.toString().toRequestBody(jsonType)
         val (c1, t1) = call(Request.Builder().url("$SB_URL/auth/v1/token?grant_type=password").header("apikey", SB_KEY).post(b).build())
