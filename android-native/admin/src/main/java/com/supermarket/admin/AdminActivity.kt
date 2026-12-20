@@ -223,7 +223,7 @@ private fun LoginScreen(vm: AdminVm) {
     var user by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
-    var signup by remember { mutableStateOf(false) }
+    val signup = false
     Column(Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(Violet.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.AdminPanelSettings, null, tint = Violet, modifier = Modifier.size(46.dp))
@@ -249,7 +249,6 @@ private fun LoginScreen(vm: AdminVm) {
         ) {
             if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(if (signup) "إنشاء الحساب" else "دخول", fontSize = 17.sp)
         }
-        TextButton(onClick = { signup = !signup }) { Text(if (signup) "لدي حساب، تسجيل الدخول" else "إنشاء حساب مدير جديد") }
     }
 }
 
