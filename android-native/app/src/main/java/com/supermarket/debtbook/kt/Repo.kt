@@ -21,6 +21,12 @@ val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     }
 }
 
+val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS records (id TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT, deletedAt TEXT, PRIMARY KEY(id))")
+    }
+}
+
 val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE transactions ADD COLUMN currency TEXT NOT NULL DEFAULT ''")
@@ -124,6 +130,118 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
             })
         }
         engine.onLocalWrite()
+    }
+
+    // ---------- سجلات عامة (منتجات ومبيعات ...) ----------
+
+    suspend fun addRec(kind: String, data: JsonObject, id: String = UUID.randomUUID().toString()): String {
+        ensureWritable()
+        val owner = uid()
+        val now = nowIso()
+        db.withTransaction {
+            dao.putRec(RecE(id, kind, data.toString(), now))
+            enqueue("records", id, "INSERT", buildJsonObject { put("id", id); put("owner_id", owner); put("kind", kind); put("data", data) })
+        }
+        engine.onLocalWrite()
+        return id
+    }
+
+    suspend fun updateRec(id: String, data: JsonObject) {
+        ensureWritable()
+        db.withTransaction {
+            val cur = dao.rec(id) ?: return@withTransaction
+            dao.putRec(cur.copy(data = data.toString()))
+            enqueue("records", id, "PATCH", buildJsonObject { put("data", data) })
+        }
+        engine.onLocalWrite()
+    }
+
+    suspend fun trashRec(id: String) {
+        ensureWritable()
+        val ts = nowIso()
+        db.withTransaction {
+            dao.setRecDeleted(id, ts)
+            enqueue("records", id, "PATCH", buildJsonObject { put("deleted_at", ts) })
+        }
+        engine.onLocalWrite()
+    }
+
+    /** تعديل كمية منتج (سالب = نقص) داخل معاملة قائمة */
+    private suspend fun bumpStock(pid: String, delta: Double) {
+        val cur = dao.rec(pid) ?: return
+        if (cur.deletedAt != null) return
+        val o = kotlinx.serialization.json.Json.parseToJsonElement(cur.data).jsonObject
+        val q = (o["qty"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
+        val n = JsonObject(o + ("qty" to JsonPrimitive(q + delta)))
+        dao.putRec(cur.copy(data = n.toString()))
+        enqueue("records", pid, "PATCH", buildJsonObject { put("data", n) })
+    }
+
+    /** حذف فاتورة بيع أو شراء مع إرجاع المخزون */
+    suspend fun trashInvoice(id: String) {
+        ensureWritable()
+        val ts = nowIso()
+        db.withTransaction {
+            val r = dao.rec(id) ?: return@withTransaction
+            val o = Json.parseToJsonElement(r.data).jsonObject
+            val sign = if (r.kind == "sale") 1.0 else -1.0
+            (o["items"] as? JsonArray)?.forEach { e ->
+                val i = e.jsonObject
+                val pid = (i["pid"] as? JsonPrimitive)?.content ?: ""
+                val q = (i["qty"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
+                if (pid.isNotBlank()) bumpStock(pid, sign * q)
+            }
+            dao.setRecDeleted(id, ts)
+            enqueue("records", id, "PATCH", buildJsonObject { put("deleted_at", ts) })
+        }
+        engine.onLocalWrite()
+    }
+
+    /** إنهاء فاتورة بيع: يحفظ الفاتورة وينقص المخزون، وعند البيع بالدين يسجل دين على الزبون */
+    suspend fun finishSale(lines: List<CartLine>, discount: Double, customerId: String?, customerName: String, credit: Boolean): String {
+        ensureWritable()
+        require(lines.isNotEmpty())
+        val sum = lines.sumOf { it.price * it.qty }
+        val total = (sum - discount).coerceAtLeast(0.0)
+        val data = buildJsonObject {
+            put("total", total); put("discount", discount); put("credit", credit)
+            put("customerId", customerId ?: ""); put("customerName", customerName)
+            put("items", JsonArray(lines.map { l -> buildJsonObject { put("pid", l.pid); put("name", l.name); put("price", l.price); put("qty", l.qty); put("cost", l.cost) } }))
+        }
+        val id = UUID.randomUUID().toString()
+        val owner = uid()
+        db.withTransaction {
+            dao.putRec(RecE(id, "sale", data.toString(), nowIso()))
+            enqueue("records", id, "INSERT", buildJsonObject { put("id", id); put("owner_id", owner); put("kind", "sale"); put("data", data) })
+            lines.filter { it.pid.isNotBlank() }.forEach { bumpStock(it.pid, -it.qty) }
+        }
+        if (credit && customerId != null && total > 0) addTx(customerId, "DEBT", total, "", "فاتورة بيع", "")
+        engine.onLocalWrite()
+        return id
+    }
+
+    /** فاتورة شراء: تزيد المخزون وتسجّل فاتورة للمورد إن اختير */
+    suspend fun finishPurchase(lines: List<CartLine>, supplierId: String?, supplierName: String, paid: Double): String {
+        ensureWritable()
+        require(lines.isNotEmpty())
+        val total = lines.sumOf { it.price * it.qty }
+        val data = buildJsonObject {
+            put("total", total); put("paid", paid); put("supplierId", supplierId ?: ""); put("supplierName", supplierName)
+            put("items", JsonArray(lines.map { l -> buildJsonObject { put("pid", l.pid); put("name", l.name); put("price", l.price); put("qty", l.qty) } }))
+        }
+        val id = UUID.randomUUID().toString()
+        val owner = uid()
+        db.withTransaction {
+            dao.putRec(RecE(id, "purchase", data.toString(), nowIso()))
+            enqueue("records", id, "INSERT", buildJsonObject { put("id", id); put("owner_id", owner); put("kind", "purchase"); put("data", data) })
+            lines.filter { it.pid.isNotBlank() }.forEach { bumpStock(it.pid, it.qty) }
+        }
+        if (supplierId != null && total > 0) {
+            addSupplierTx(supplierId, "SUPPLY_BILL", total, "", "فاتورة شراء", "")
+            if (paid > 0) addSupplierTx(supplierId, "SUPPLY_PAYMENT", paid.coerceAtMost(total), "CASH", "دفعة عند الشراء", "")
+        }
+        engine.onLocalWrite()
+        return id
     }
 
     suspend fun trashTx(id: String) {
@@ -393,7 +511,7 @@ class App : Application() {
         super.onCreate()
         api = Api(this)
         prefs = Prefs(this)
-        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         engine = SyncEngine(this, api, db)
         repo = Repo(db, api, engine)
         realtime = RealtimeTrigger(api) { engine.kick() }

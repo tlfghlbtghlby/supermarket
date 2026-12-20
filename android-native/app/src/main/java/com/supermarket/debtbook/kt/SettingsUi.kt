@@ -40,6 +40,7 @@ sealed interface Route {
     data class AllTx(val suppliers: Boolean) : Route
     data object Settings : Route
     data class Trash(val kind: Int) : Route
+    data class Pos(val key: String) : Route
     data class Page(val key: String) : Route
 }
 

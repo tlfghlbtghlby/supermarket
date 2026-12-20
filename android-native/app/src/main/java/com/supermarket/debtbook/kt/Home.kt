@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -300,10 +301,9 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
     }
     if (menu) {
         ModalBottomSheet(onDismissRequest = { menu = false }) {
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickAccessGrid(push, { tab = it }) { menu = false }
                 SettingNav(Icons.Default.Home, "الصفحة الرئيسية") { tab = 0; menu = false }
-                SettingNav(Icons.Default.Person, "الزبائن") { tab = 1; menu = false }
-                SettingNav(Icons.Default.LocalShipping, "الموردون") { tab = 2; menu = false }
                 SettingNav(Icons.Default.DeleteSweep, "الحركات والمحذوفات", Orange.let { "استرجاع ما حُذف خلال ${Config.TRASH_DAYS} يوماً" }, Green) { menu = false; push(Route.Trash(0)) }
                 SettingNav(Icons.Default.Refresh, "مزامنة الآن", "") { menu = false; vm.forceSync() }
                 SettingNav(Icons.Default.Settings, "الإعدادات") { menu = false; push(Route.Settings) }

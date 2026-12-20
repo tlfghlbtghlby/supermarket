@@ -76,6 +76,16 @@ data class SupplierTxE(
     @ColumnInfo(defaultValue = "''") val currency: String = "",
 )
 
+@Entity(tableName = "records")
+data class RecE(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val data: String,
+    val createdAt: String,
+    val updatedAt: String? = null,
+    val deletedAt: String? = null,
+)
+
 data class SupplierRow(
     val id: String,
     val name: String,
@@ -272,6 +282,25 @@ interface AppDao {
     @Query("SELECT t.supplierId AS ownerKey, t.currency AS currency, COALESCE(SUM(CASE WHEN t.type='SUPPLY_BILL' THEN t.amount ELSE -t.amount END),0) AS balance FROM supplier_transactions t JOIN suppliers s ON s.id=t.supplierId WHERE t.deletedAt IS NULL AND s.deletedAt IS NULL AND t.currency != '' GROUP BY t.supplierId, t.currency")
     fun supplierCurBalances(): Flow<List<CurBal>>
 
+    // ---- سجلات عامة: منتجات، مبيعات، مشتريات، مصروفات، ملاحظات ----
+    @Query("SELECT * FROM records WHERE kind = :kind AND deletedAt IS NULL ORDER BY createdAt DESC")
+    fun recs(kind: String): Flow<List<RecE>>
+
+    @Query("SELECT * FROM records WHERE id = :id")
+    suspend fun rec(id: String): RecE?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRec(r: RecE)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRecs(l: List<RecE>)
+
+    @Query("UPDATE records SET deletedAt = :ts WHERE id = :id")
+    suspend fun setRecDeleted(id: String, ts: String?)
+
+    @Query("DELETE FROM records WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun purgeRecs(cutoff: String)
+
     // ---- الموردون ----
     @Query(SUPPLIER_ROWS)
     fun supplierRows(): Flow<List<SupplierRow>>
@@ -347,8 +376,8 @@ interface AppDao {
 }
 
 @Database(
-    entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class, SupplierE::class, SupplierTxE::class],
-    version = 4,
+    entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class, SupplierE::class, SupplierTxE::class, RecE::class],
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {

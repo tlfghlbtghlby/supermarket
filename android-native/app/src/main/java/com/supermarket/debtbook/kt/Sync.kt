@@ -188,6 +188,15 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                 )
             })
         }
+        pullTable("records") { rows, skip ->
+            dao.putRecs(rows.filter { it.s("id") !in skip }.map {
+                RecE(
+                    id = it.s("id"), kind = it.s("kind"), data = (it["data"] ?: JsonObject(emptyMap())).toString(),
+                    createdAt = normTs(it.s("created_at")) ?: nowIso(),
+                    updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
+                )
+            })
+        }
         pullTable("transactions") { rows, skip ->
             dao.putTxs(rows.filter { it.s("id") !in skip }.map {
                 TxE(
@@ -250,6 +259,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
         dao.purgeDebtors(cutoff)
         dao.purgeSupplierTx(cutoff)
         dao.purgeSuppliers(cutoff)
+        dao.purgeRecs(cutoff)
     }
 
     // ---------- الاشتراك ----------
@@ -306,7 +316,7 @@ class RealtimeTrigger(private val api: Api, private val onChange: () -> Unit) {
                     val req = Request.Builder().url(api.realtimeUrl()).build()
                     ws = api.http.newWebSocket(req, object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
-                            val tables = listOf("debtors", "transactions", "shops", "suppliers", "supplier_transactions")
+                            val tables = listOf("debtors", "transactions", "shops", "suppliers", "supplier_transactions", "records")
                             val join = buildJsonObject {
                                 put("topic", "realtime:public")
                                 put("event", "phx_join")

@@ -207,6 +207,7 @@ fun MainShell(vm: AppVm) {
         Route.Settings -> SettingsScreen(vm, pop, push)
         is Route.Trash -> TrashScreen(vm, r.kind, pop)
         is Route.Page -> SettingsPage(vm, r.key, pop)
+        is Route.Pos -> PosHost(vm, r.key, pop, push)
     }
 }
 

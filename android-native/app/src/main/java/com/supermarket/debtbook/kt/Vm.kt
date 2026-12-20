@@ -31,6 +31,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val debtors = dao.debtorRows().hot(emptyList())
     val shop = dao.shopFlow().hot(null)
     val recent = dao.recentTx().hot(emptyList())
+    fun recs(kind: String) = dao.recs(kind)
+    val products = dao.recs("product").hot(emptyList())
     val debtorCur = dao.debtorCurBalances().hot(emptyList())
     val supplierCur = dao.supplierCurBalances().hot(emptyList())
     val trashedDebtors = dao.trashedDebtors().hot(emptyList())
@@ -129,6 +131,20 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         ) + (if (tx.notes.isNotBlank()) listOf(ReceiptLine("ملاحظة", tx.notes)) else emptyList())
         val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
         printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "شكراً لكم", widthPx(), ps.value.bool(K.FIX_ORIENTATION), logo = thermalLogo()))
+    }
+
+    /** وصل فاتورة بيع */
+    suspend fun printSale(lines: List<CartLine>, discount: Double, total: Double, customer: String) {
+        val sh = shop.value
+        val cur = currencyLabel(sh?.currency ?: "")
+        val rows = ArrayList<ReceiptLine>()
+        if (customer.isNotBlank()) rows += ReceiptLine("الزبون", customer, true)
+        lines.forEach { rows += ReceiptLine("${it.name} × ${fmtQty(it.qty)}", fmtMoney(it.price * it.qty)) }
+        if (discount > 0) rows += ReceiptLine("الخصم", "-${fmtMoney(discount)} $cur")
+        rows += ReceiptLine("الإجمالي", "${fmtMoney(total)} $cur", true)
+        rows += ReceiptLine("التاريخ", fmtDateTime(nowIso()))
+        val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
+        printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", rows, "شكراً لكم", widthPx(), ps.value.bool(K.FIX_ORIENTATION), logo = thermalLogo()))
     }
 
     /** كشف حساب زبون */
