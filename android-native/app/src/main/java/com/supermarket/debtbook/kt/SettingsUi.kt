@@ -152,6 +152,7 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
 
         SettingSection("الرسائل والربط", "واتساب وSMS وبوت التليكرام وقوالب الرسائل", Icons.Default.Chat, Green, open == "msg", { open = sec("msg") }) {
             SettingToggle(Icons.Default.Chat, "إرسال رسالة واتساب", "إرسال رسالة للزبون عند كل حركة", ps.bool(K.WA_ENABLED, true)) { p.set(K.WA_ENABLED, it) }
+            SettingNav(Icons.Default.Link, "ربط واتساب (إرسال تلقائي)", "إرسال الرسائل من رقمك بدون فتح واتساب", Green, onClick = page("wa_link"))
             SettingToggle(Icons.Default.Sms, "إرسال رسالة SMS", "عند التفعيل يتوقف واتساب التلقائي", ps.bool(K.SMS_ENABLED)) { p.set(K.SMS_ENABLED, it) }
             SettingToggle(Icons.Default.History, "إظهار مبلغ الدين السابق", "إضافة الدين السابق داخل الرسالة", ps.bool(K.SHOW_PREV_DEBT, true)) { p.set(K.SHOW_PREV_DEBT, it) }
             SettingNav(Icons.Default.Edit, "تخصيص رسائل الواتساب وSMS", "قوالب الدين والتسديد والتذكير", Green, onClick = page("msg_templates"))
@@ -223,6 +224,7 @@ fun SettingsPage(vm: AppVm, key: String, onBack: () -> Unit) {
         "invoice_phone" -> InvoicePhonePage(vm, onBack)
         "delete_account" -> DeleteAccountPage(vm, onBack)
         "logo" -> LogoPage(vm, onBack)
+        "wa_link" -> WaLinkPage(vm, onBack)
         else -> SubScreen("", onBack) { Text("غير متوفرة") }
     }
 }
@@ -526,5 +528,69 @@ private fun PrinterPage(vm: AppVm, onBack: () -> Unit) {
             Button(enabled = !busy, onClick = { busy = true; vm.run(onDone = { busy = false }) { try { vm.printTest() } finally { busy = false } } }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("طباعة تجريبية") }
         }
         OutlinedButton(onClick = { devices = Printer.bonded(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("تحديث القائمة") }
+    }
+}
+
+@Composable
+private fun WaLinkPage(vm: AppVm, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val linked by WaManager.linked.collectAsStateWithLifecycle()
+    val connected by WaManager.connected.collectAsStateWithLifecycle()
+    val code by WaManager.pairCode.collectAsStateWithLifecycle()
+    val queued by WaManager.queued.collectAsStateWithLifecycle()
+    val err by WaManager.lastError.collectAsStateWithLifecycle()
+    var phone by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var testTo by remember { mutableStateOf("") }
+    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        try { WaManager.init(ctx) } catch (e: Throwable) { WaManager.lastError.value = "تعذر تشغيل واتساب على هذا الجهاز" }
+        if (Build.VERSION.SDK_INT >= 33) notif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+    SubScreen("ربط واتساب", onBack) {
+        if (!linked) {
+            Text("اربط رقم واتساب المحل مرة واحدة، وبعدها يرسل التطبيق رسائل الزبائن تلقائياً بدون فتح واتساب.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(phone, { phone = it }, label = { Text("رقم واتساب المحل (مع رمز الدولة)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+            Button(
+                enabled = !busy && phone.filter { it.isDigit() }.length >= 8,
+                onClick = {
+                    busy = true
+                    vm.run(onDone = { busy = false }) { try { WaManager.pair(ctx, whatsappNumber(phone)) } catch (e: Throwable) { busy = false; throw Exception(e.message ?: "تعذر الربط") } }
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("الحصول على رمز الربط") }
+            code?.let {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("رمز الربط", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(it, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Blue)
+                        Text("افتح واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف بدلاً من ذلك ← أدخل هذا الرمز.")
+                    }
+                }
+            }
+            err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } else {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBox(Icons.Default.Chat, Green, 46)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("واتساب مربوط", fontWeight = FontWeight.Bold)
+                    Text(if (connected) "متصل" else "سيتصل عند أول رسالة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Chip(if (queued > 0) "$queued بالانتظار" else "جاهز", if (queued > 0) Orange else Green)
+            }
+            OutlinedTextField(testTo, { testTo = it }, label = { Text("رقم لرسالة تجريبية") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+            Button(enabled = testTo.filter { it.isDigit() }.length >= 8, onClick = { WaManager.enqueue(ctx, testTo, "رسالة تجريبية من تطبيق دفتر الديون ✓"); vm.say("أُضيفت للإرسال") }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("إرسال رسالة تجريبية") }
+            err?.let { Text("آخر خطأ: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("لضمان عمل الإرسال بالخلفية", fontWeight = FontWeight.Bold)
+                    Text("بعض الهواتف توقف التطبيقات بالخلفية. اسمح للتطبيق بالعمل دون قيود البطارية.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = {
+                        try { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) } catch (_: Exception) { openUrl(ctx, "package:${ctx.packageName}") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("السماح بالعمل بالخلفية") }
+                }
+            }
+            OutlinedButton(onClick = { vm.run { WaManager.unlink(ctx); vm.say("تم فك الربط") } }, modifier = Modifier.fillMaxWidth()) { Text("فك ربط واتساب", color = Red) }
+        }
     }
 }

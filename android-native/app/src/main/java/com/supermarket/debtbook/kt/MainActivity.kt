@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
             app.realtime.start()
             app.engine.kick()
             lockVm?.deviceHeartbeat()
+            lifecycleScope.launch { try { WaManager.init(app); if (WaManager.linked.value) WaManager.start(app) } catch (_: Throwable) { } }
         }
         ticker = lifecycleScope.launch {
             while (true) {
@@ -158,7 +159,11 @@ fun Root(vm: AppVm) {
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     LaunchedEffect(Unit) {
         vm.pendingMessage.collect { (phone, text, _) ->
-            if (phone.isNotBlank() && (vm.ps.value.bool(K.WA_ENABLED, true) || vm.ps.value.bool(K.SMS_ENABLED))) sendMessage(ctx, vm.ps.value, phone, text)
+            val p = vm.ps.value
+            if (phone.isNotBlank()) {
+                if (!p.bool(K.SMS_ENABLED) && p.bool(K.WA_ENABLED, true) && WaManager.linked.value) WaManager.enqueue(ctx, phone, text)
+                else if (p.bool(K.WA_ENABLED, true) || p.bool(K.SMS_ENABLED)) sendMessage(ctx, p, phone, text)
+            }
         }
     }
     val locked = uid != null && ps.bool(K.APP_LOCK) && !unlocked
