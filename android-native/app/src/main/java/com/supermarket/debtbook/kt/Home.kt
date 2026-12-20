@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -295,7 +296,7 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
             }
             FloatingActionButton(
                 onClick = { menu = true }, containerColor = Blue, contentColor = Color.White, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
             ) { Icon(Icons.Default.Menu, "القائمة") }
         }
     }
