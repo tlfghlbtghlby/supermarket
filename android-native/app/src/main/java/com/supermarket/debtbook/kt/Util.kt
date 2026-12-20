@@ -79,6 +79,7 @@ fun whatsappNumber(input: String): String {
     var d = normalizeDigits(input).filter { it.isDigit() }
     if (d.startsWith("00")) d = d.drop(2)
     if (d.startsWith("0")) d = "964" + d.drop(1)
+    else if (d.length == 10 && d.startsWith("7")) d = "964$d" // رقم عراقي بدون الصفر ولا رمز الدولة
     return d
 }
 

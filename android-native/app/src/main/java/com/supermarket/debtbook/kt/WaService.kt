@@ -58,9 +58,16 @@ class WaService : Service() {
                 WaManager.lastError.value = null
                 delay(Random.nextLong(3_000, 7_000))
             } catch (e: Exception) {
-                WaManager.lastError.value = e.message
-                WaManager.failed(ctx)
-                delay(15_000)
+                val msg = e.message ?: ""
+                if (msg.contains("not on WhatsApp", true) || msg.contains("no LID", true)) {
+                    WaManager.done(ctx) // الرقم غير مسجل في واتساب: لا فائدة من التكرار
+                    WaManager.lastError.value = "تعذر الإرسال: الرقم ${m.s("phone")} غير مسجل في واتساب"
+                    delay(3_000)
+                } else {
+                    WaManager.lastError.value = "تعذر الإرسال، ستتم إعادة المحاولة"
+                    WaManager.failed(ctx)
+                    delay(15_000)
+                }
             }
         }
     }
