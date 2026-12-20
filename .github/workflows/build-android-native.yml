@@ -57,15 +57,40 @@ jobs:
           mkdir -p ../app/libs
           gomobile bind -target=android/arm64,android/arm -androidapi 24 -ldflags="-s -w" -o ../app/libs/wa.aar .
 
-      - name: Prepare signing key (if configured)
+      # مفتاح التوقيع يبقى ثابتاً بين البناءات حتى يمكن تثبيت كل نسخة فوق السابقة.
+      # يُحفظ في ذاكرة GitHub المؤقتة (غير ظاهر في المستودع). إن أُضيفت أسرار ANDROID_KEYSTORE_B64 و ANDROID_KEY_PASSWORD تُستعمل بدلاً منها.
+      - name: Restore signing key cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.signing
+          key: signing-${{ github.run_id }}
+          restore-keys: |
+            signing-
+
+      - name: Prepare signing key
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; fi
+          mkdir -p ~/.signing
+          if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
+            echo "$KS_B64" | base64 -d > ~/.signing/release.jks
+            printf %s "$KS_PW" > ~/.signing/pw
+            echo "signing: from secrets"
+          elif [ -s ~/.signing/release.jks ] && [ -s ~/.signing/pw ]; then
+            echo "signing: restored from cache"
+          else
+            head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20 > ~/.signing/pw
+            keytool -genkeypair -keystore ~/.signing/release.jks -alias supermarket -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$(cat ~/.signing/pw)" -keypass "$(cat ~/.signing/pw)" \
+              -dname "CN=Supermarket Debt Book, O=Modern Thinking, C=IQ" >/dev/null 2>&1
+            echo "signing: NEW key generated"
+          fi
+          echo "ANDROID_KEYSTORE_PATH=$HOME/.signing/release.jks" >> "$GITHUB_ENV"
+          echo "::add-mask::$(cat ~/.signing/pw)"
+          echo "ANDROID_KEY_PASSWORD=$(cat ~/.signing/pw)" >> "$GITHUB_ENV"
 
       - name: Build debug APK
-        env:
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         working-directory: android-native
         run: gradle assembleDebug --stacktrace --no-daemon
 
