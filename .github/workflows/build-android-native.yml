@@ -77,6 +77,11 @@ jobs:
             echo "$KS_B64" | base64 -d > ~/.signing/release.jks
             printf %s "$KS_PW" > ~/.signing/pw
             echo "signing: from secrets, decoded bytes: $(wc -c < ~/.signing/release.jks) (expected about 2754)"
+            echo "sha256 (base64 -d): $(sha256sum < ~/.signing/release.jks | cut -c1-16)"
+            echo "sha256 (python):     $(printf %s "$KS_B64" | python3 -c 'import sys,base64,hashlib;print(hashlib.sha256(base64.b64decode(sys.stdin.read().strip())).hexdigest()[:16])')"
+            echo "b64 length: ${#KS_B64}"
+            echo "first bytes: $(head -c 8 ~/.signing/release.jks | od -An -tx1)"
+            echo "password length: ${#KS_PW}"
             if ! keytool -list -keystore ~/.signing/release.jks -storepass "$KS_PW" >/tmp/kt.txt 2>&1; then
               echo "::error::ANDROID_KEYSTORE_B64 غير مكتمل أو كلمة المرور لا تطابقه"; head -2 /tmp/kt.txt | sed "s/$KS_PW/***/g"; exit 1
             fi
