@@ -92,11 +92,18 @@ jobs:
 
       - name: Build debug APK
         working-directory: android-native
-        run: gradle assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleDebug :admin:assembleDebug --stacktrace --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: SupermarketNative-APK
           path: android-native/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SupermarketAdmin-APK
+          path: android-native/admin/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30

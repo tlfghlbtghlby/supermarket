@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SupermarketNative"
 include(":app")
+include(":admin")
