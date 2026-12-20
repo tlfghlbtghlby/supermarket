@@ -595,7 +595,10 @@ private fun WaLinkPage(vm: AppVm, onBack: () -> Unit) {
             OutlinedTextField(testTo, { testTo = it }, label = { Text("رقم لرسالة تجريبية") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
             Button(enabled = testTo.filter { it.isDigit() }.length >= 8, onClick = { WaManager.enqueue(ctx, testTo, "رسالة تجريبية من تطبيق دفتر الديون ✓"); vm.say("أُضيفت للإرسال") }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("إرسال رسالة تجريبية") }
             err?.let { Text("آخر خطأ: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+            val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+            var unrestricted by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(ctx.packageName)) }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { unrestricted = pm.isIgnoringBatteryOptimizations(ctx.packageName) }
+            if (!unrestricted) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("لضمان عمل الإرسال بالخلفية", fontWeight = FontWeight.Bold)
                     Text("بعض الهواتف توقف التطبيقات بالخلفية. اسمح للتطبيق بالعمل دون قيود البطارية.", style = MaterialTheme.typography.bodySmall)

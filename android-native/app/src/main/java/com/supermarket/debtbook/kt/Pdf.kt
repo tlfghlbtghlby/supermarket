@@ -53,15 +53,15 @@ object Pdf {
         text("التاريخ: ${fmtDate(nowIso())}", tp, Layout.Alignment.ALIGN_OPPOSITE)
         y += 6
         c!!.drawLine(m, y, w - m, y, line); y += 8
+        text("$balanceLabel: ${fmtMoney(balance)} $cur", big, Layout.Alignment.ALIGN_OPPOSITE)
+        y += 6
+        c!!.drawLine(m, y, w - m, y, line); y += 8
         text("المبلغ  /  البيان  /  التاريخ", tb, Layout.Alignment.ALIGN_OPPOSITE)
         for ((d, desc, amt) in rows) {
             if (y > h - 90) startPage()
             text("$d   •   $desc   •   $amt $cur", tp, Layout.Alignment.ALIGN_OPPOSITE)
             c!!.drawLine(m, y, w - m, y, line); y += 4
         }
-        if (y > h - 90) startPage()
-        y += 10
-        text("$balanceLabel: ${fmtMoney(balance)} $cur", big, Layout.Alignment.ALIGN_OPPOSITE)
         pg?.let { doc.finishPage(it) }
         doc.writeTo(out)
         doc.close()

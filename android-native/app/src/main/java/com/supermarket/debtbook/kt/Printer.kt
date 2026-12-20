@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+class PrinterException(message: String) : Exception(message)
+
 data class ReceiptLine(val label: String, val value: String, val bold: Boolean = false)
 
 /** طباعة حرارية ESC/POS عبر البلوتوث: الوصل يُرسم صورة (ليدعم العربية بشكل صحيح على كل الطابعات) */
@@ -107,14 +109,34 @@ object Printer {
 
     @SuppressLint("MissingPermission")
     suspend fun print(ctx: Context, address: String, bmp: Bitmap, batch: Boolean) = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT >= 31 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            throw PrinterException("اسمح للتطبيق بالوصول إلى الأجهزة القريبة (البلوتوث): من إعدادات الهاتف ← التطبيقات ← الأذونات")
         val ad: BluetoothAdapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
-            ?: throw IllegalStateException("البلوتوث غير متوفر على هذا الجهاز")
-        if (!ad.isEnabled) throw IllegalStateException("شغّل البلوتوث أولاً")
-        val dev = ad.getRemoteDevice(address)
-        val sock = dev.createRfcommSocketToServiceRecord(SPP)
+            ?: throw PrinterException("البلوتوث غير متوفر على هذا الجهاز")
+        if (!ad.isEnabled) throw PrinterException("شغّل البلوتوث أولاً")
+        val dev = try { ad.getRemoteDevice(address) } catch (e: Exception) { throw PrinterException("عنوان الطابعة غير صحيح، اختر الطابعة من الإعدادات") }
+        try { ad.cancelDiscovery() } catch (_: Exception) { }
+        // نجرّب ثلاث طرق للاتصال لأن بعض الطابعات الرخيصة لا تقبل إلا إحداها
+        var sock: android.bluetooth.BluetoothSocket? = null
+        var last: Exception? = null
+        val makers = listOf<() -> android.bluetooth.BluetoothSocket>(
+            { dev.createRfcommSocketToServiceRecord(SPP) },
+            { dev.createInsecureRfcommSocketToServiceRecord(SPP) },
+            { dev.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(dev, 1) as android.bluetooth.BluetoothSocket },
+        )
+        for (mk in makers) {
+            try {
+                val sk = mk()
+                sk.connect()
+                sock = sk
+                break
+            } catch (e: Exception) { last = e; delay(300) }
+        }
+        if (sock == null) {
+            if (last is SecurityException) throw PrinterException("اسمح للتطبيق بالوصول إلى الأجهزة القريبة (البلوتوث) من إعدادات الهاتف")
+            throw PrinterException("تعذر الاتصال بالطابعة. تأكد أنها مشغّلة وقريبة ومقترنة بالهاتف، وأنها غير متصلة بجهاز آخر")
+        }
         try {
-            ad.cancelDiscovery()
-            sock.connect()
             val os = sock.outputStream
             os.write(byteArrayOf(0x1B, 0x40))
             val chunks = rasterChunks(bmp, if (batch) 24 else 128)
@@ -125,6 +147,8 @@ object Printer {
             os.write(byteArrayOf(0x0A, 0x0A, 0x0A, 0x0A))
             os.flush()
             delay(400)
+        } catch (e: java.io.IOException) {
+            throw PrinterException("انقطع الاتصال أثناء الطباعة. جرّب تفعيل «وضع الدفعات» من إعدادات الطابعة")
         } finally {
             try { sock.close() } catch (_: Exception) {}
         }

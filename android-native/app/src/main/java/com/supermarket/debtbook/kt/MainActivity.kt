@@ -161,8 +161,7 @@ fun Root(vm: AppVm) {
         vm.pendingMessage.collect { (phone, text, _) ->
             val p = vm.ps.value
             if (phone.isNotBlank()) {
-                if (!p.bool(K.SMS_ENABLED) && p.bool(K.WA_ENABLED, true) && WaManager.linked.value) WaManager.enqueue(ctx, phone, text)
-                else if (p.bool(K.WA_ENABLED, true) || p.bool(K.SMS_ENABLED)) sendMessage(ctx, p, phone, text)
+                if (p.bool(K.WA_ENABLED, true) || p.bool(K.SMS_ENABLED)) dispatchMessage(ctx, p, phone, text)
             }
         }
     }

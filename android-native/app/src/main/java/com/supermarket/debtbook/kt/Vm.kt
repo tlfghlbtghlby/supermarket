@@ -105,7 +105,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun printBitmap(b: android.graphics.Bitmap) {
         val addr = ps.value.str(K.PRINTER_ADDR)
-        if (addr.isEmpty()) throw IllegalStateException("اختر الطابعة أولاً من الإعدادات")
+        if (addr.isEmpty()) throw PrinterException("اختر الطابعة أولاً من الإعدادات")
         Printer.print(ctx(), addr, b, ps.value.bool(K.BATCH_PRINT))
     }
 
@@ -135,8 +135,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val cur = currencyLabel(sh?.currency ?: "")
         val lines = ArrayList<ReceiptLine>()
         lines += ReceiptLine("الزبون", d.name, true)
-        txs.take(25).forEach { lines += ReceiptLine(fmtDate(it.occurredAt) + (if (it.type == "DEBT") " دين" else " تسديد"), fmtMoney(it.amount)) }
         lines += ReceiptLine("الرصيد المستحق", "${fmtMoney(balance)} $cur", true)
+        txs.take(25).forEach { lines += ReceiptLine(fmtDate(it.occurredAt) + (if (it.type == "DEBT") " دين" else " تسديد"), fmtMoney(it.amount)) }
         val phone = ps.value.str(K.INVOICE_PHONE).ifBlank { sh?.phone ?: "" }
         printBitmap(Printer.renderReceipt(sh?.storeName ?: "", if (phone.isNotBlank()) "هاتف: $phone" else "", lines, "", widthPx(), ps.value.bool(K.FIX_ORIENTATION), logo = thermalLogo()))
     }

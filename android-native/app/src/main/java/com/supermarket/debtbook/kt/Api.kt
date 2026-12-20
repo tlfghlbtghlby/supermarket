@@ -228,6 +228,7 @@ class Api(ctx: Context) {
 }
 
 fun friendlyError(e: Throwable): String = when (e) {
+    is PrinterException -> e.message ?: "تعذرت الطباعة"
     is ReadOnlyException -> e.message ?: "التطبيق بوضع المعاينة فقط"
     is AuthException -> e.message ?: "انتهت الجلسة"
     is IOException -> "لا يوجد اتصال بالإنترنت"

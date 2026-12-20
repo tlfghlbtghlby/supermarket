@@ -343,7 +343,7 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ctx.contentResolver.openOutputStream(uri)?.use { o ->
                     Pdf.statement(o, shop?.storeName ?: "", ps.str(K.INVOICE_PHONE).ifBlank { shop?.phone ?: "" }, "الزبون", en.name, cur,
-                        txs.reversed().map { Triple(fmtDate(it.occurredAt), (if (it.type == "DEBT") "دين" else "تسديد") + (if (it.description.isNotBlank()) " - " + it.description else ""), fmtMoney(it.amount)) },
+                        txs.map { Triple(fmtDate(it.occurredAt), (if (it.type == "DEBT") "دين" else "تسديد") + (if (it.description.isNotBlank()) " - " + it.description else ""), fmtMoney(it.amount)) },
                         "الرصيد المستحق", row?.balance ?: 0.0, vm.pdfLogo())
                 }
             }
@@ -397,7 +397,11 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                         onClick = {
                             val tpl = shop?.whatsappMessage?.takeIf { it.isNotBlank() } ?: DEF_MSG_REMIND
                             val msg = fillTemplate(tpl, e.name, shop?.storeName ?: "", balance, cur, balance, null, false)
-                            if (!sendMessage(ctx, ps, e.phone, msg)) vm.say("أضف رقم هاتف صحيحاً للزبون أولاً")
+                            when (dispatchMessage(ctx, ps, e.phone, msg)) {
+                                "queued" -> vm.say("أُضيفت الرسالة للإرسال عبر واتساب")
+                                "opened" -> { }
+                                else -> vm.say("أضف رقم هاتف صحيحاً للزبون أولاً")
+                            }
                         },
                     ) { Icon(Icons.AutoMirrored.Filled.Send, null); Text(" تذكير") }
                 }

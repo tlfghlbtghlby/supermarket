@@ -33,6 +33,13 @@ fun sendMessage(ctx: Context, ps: PrefState, phone: String, text: String): Boole
     }
 }
 
+/** يرسل عبر واتساب الداخلي إن كان مربوطاً، وإلا يفتح واتساب (أو الرسائل) بالنص جاهزاً. يعيد queued / opened / failed */
+fun dispatchMessage(ctx: Context, ps: PrefState, phone: String, text: String): String {
+    if (phone.isBlank() || whatsappNumber(phone).length < 8) return "failed"
+    if (!ps.bool(K.SMS_ENABLED) && ps.bool(K.WA_ENABLED, true) && WaManager.linked.value) { WaManager.enqueue(ctx, phone, text); return "queued" }
+    return if (sendMessage(ctx, ps, phone, text)) "opened" else "failed"
+}
+
 /** قناة إرسال واتساب. الآن: فتح واتساب بالنص جاهزاً (سيُضاف الإرسال الداخلي لاحقاً) */
 object WaSender {
     fun send(ctx: Context, phone: String, text: String): Boolean {
