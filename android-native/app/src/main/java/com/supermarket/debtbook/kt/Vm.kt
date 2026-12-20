@@ -87,6 +87,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun forceSync() = engine.kick(true)
 
+    val notes = MutableStateFlow<List<NoteItem>>(emptyList())
+    private val notesSeen = MutableStateFlow(ui.getString("notes_seen", "") ?: "")
+    val unreadNotes: StateFlow<Int> = kotlinx.coroutines.flow.combine(notes, notesSeen) { l, seen -> l.count { it.at > seen } }.hot(0)
+    fun loadNotes() { viewModelScope.launch { try { notes.value = api.myNotifications() } catch (_: Exception) { } } }
+    fun markNotesSeen() { notes.value.maxOfOrNull { it.at }?.let { ui.edit().putString("notes_seen", it).apply(); notesSeen.value = it } }
+    fun registerPush() { Push.register(a, deviceId()) }
+
     fun deviceId(): String = ui.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also { ui.edit().putString("device_id", it).apply() }
 
     /** تسجيل هذا الجهاز وتحديث آخر نشاط، وتسجيل الخروج إن أُنهيت جلسته من جهاز آخر */
@@ -203,11 +210,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         a.realtime.start()
         engine.kick(true)
         deviceHeartbeat(fresh = true)
+        registerPush(); loadNotes()
     }
 
     fun logout() {
         viewModelScope.launch {
             a.realtime.stop()
+            try { api.unregisterPushToken(deviceId()) } catch (_: Exception) { }
+            notes.value = emptyList()
             api.signOut()
             withContext(Dispatchers.IO) { a.db.clearAllTables() }
             engine.resetForNewAccount()

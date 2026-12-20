@@ -93,6 +93,24 @@ class AdminApi(ctx: Context) {
             throw ApiErr(0, "لا يوجد اتصال بالإنترنت")
         }
     }
+
+    /** استدعاء دالة خادم (Edge Function) بصلاحيات المدير */
+    suspend fun fn(name: String, args: JsonObject): JsonObject {
+        try {
+            var tok = token()
+            val make = { t: String ->
+                Request.Builder().url("$SB_URL/functions/v1/$name").header("apikey", SB_KEY).header("Authorization", "Bearer $t")
+                    .post(args.toString().toRequestBody(jsonType)).build()
+            }
+            var (code, text) = call(make(tok))
+            if (code == 401 && refresh()) { tok = token(); val r = call(make(tok)); code = r.first; text = r.second }
+            if (code == 403) throw ApiErr(403, "هذا الحساب ليس حساب إدارة", forbidden = true)
+            if (code !in 200..299) throw ApiErr(code, "تعذر الإرسال، حاول مرة أخرى")
+            return json.parseToJsonElement(text).jsonObject
+        } catch (e: IOException) {
+            throw ApiErr(0, "لا يوجد اتصال بالإنترنت")
+        }
+    }
 }
 
 fun JsonObject.str(k: String): String? { val v = this[k]; return if (v is JsonPrimitive && v !is JsonNull) v.content else null }

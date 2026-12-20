@@ -233,6 +233,17 @@ class Api(ctx: Context) {
         }
     }
 
+    // ---------- إشعارات الإدارة ----------
+    private suspend fun rpcCall(name: String, args: JsonObject): Raw = authed { tok ->
+        Request.Builder().url("${Config.URL}/rest/v1/rpc/$name").header("apikey", Config.KEY).header("Authorization", "Bearer $tok").post(body(args)).build()
+    }
+    suspend fun registerPushToken(deviceId: String, token: String) { rpcCall("register_push_token", buildJsonObject { put("p_device", deviceId); put("p_token", token) }) }
+    suspend fun unregisterPushToken(deviceId: String) { rpcCall("unregister_push_token", buildJsonObject { put("p_device", deviceId) }) }
+    suspend fun myNotifications(): List<NoteItem> {
+        val arr = json.parseToJsonElement(rpcCall("my_notifications", buildJsonObject { }).body).jsonArray
+        return arr.map { e -> val o = e.jsonObject; NoteItem(o.s("id"), o.s("title"), o.s("body"), o.s("created_at")) }
+    }
+
     /** استدعاء وظيفة على الخادم بصلاحيات المستخدم */
     suspend fun fn(name: String, payload: JsonObject): JsonObject {
         val r = authed { tok ->

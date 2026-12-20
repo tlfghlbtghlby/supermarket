@@ -43,6 +43,7 @@ sealed interface Route {
     data class Trash(val kind: Int) : Route
     data class Pos(val key: String) : Route
     data class Page(val key: String) : Route
+    data object Inbox : Route
 }
 
 @Composable

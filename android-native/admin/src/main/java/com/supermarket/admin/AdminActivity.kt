@@ -161,6 +161,16 @@ class AdminVm(app: Application) : AndroidViewModel(app) {
         say(if (t.isEmpty()) "تم الرجوع للقناة الافتراضية" else "تم حفظ رابط القناة")
     }
 
+    fun sendNote(title: String, body: String, target: String?) = launch {
+        val r = api.fn("send-notification", buildJsonObject { put("title", title.trim()); put("body", body.trim()); if (target != null) put("target", target) })
+        val sent = r.int("sent"); val dev = r.int("devices")
+        say(when {
+            r.bool("not_configured") -> "تم حفظ الإشعار في صندوق الوارد. الإرسال للهواتف غير مفعّل بعد"
+            dev == 0 -> "تم حفظ الإشعار. لا توجد أجهزة مسجّلة للإشعارات بعد"
+            else -> "تم الإرسال إلى $sent من $dev جهاز"
+        })
+    }
+
     fun promote(email: String) = launch {
         api.rpc("admin_promote", buildJsonObject { put("p_email", email.trim()) })
         say("تمت إضافة المدير")
@@ -261,6 +271,7 @@ private fun ShopsScreen(vm: AdminVm) {
     var addAdmin by remember { mutableStateOf(false) }
     var chPw by remember { mutableStateOf(false) }
     var chan by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf(false) }
     val list = remember(shops, q) {
         val t = q.trim().lowercase()
         if (t.isEmpty()) shops else shops.filter { it.name.lowercase().contains(t) || it.code.lowercase().contains(t) || it.phone.contains(t) || it.login.contains(t) || it.ownerName.lowercase().contains(t) }
@@ -277,6 +288,7 @@ private fun ShopsScreen(vm: AdminVm) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("إضافة مدير") }, onClick = { menu = false; addAdmin = true })
+                    DropdownMenuItem(text = { Text("إرسال إشعار") }, onClick = { menu = false; note = true })
                     DropdownMenuItem(text = { Text("قناة التليكرام") }, onClick = { menu = false; vm.loadChannel(); chan = true })
                     DropdownMenuItem(text = { Text("تغيير كلمة المرور") }, onClick = { menu = false; chPw = true })
                     DropdownMenuItem(text = { Text("تسجيل الخروج") }, onClick = { menu = false; vm.logout() })
@@ -325,6 +337,28 @@ private fun ShopsScreen(vm: AdminVm) {
             } },
             confirmButton = { TextButton(onClick = { vm.saveChannel(url); chan = false }) { Text("حفظ") } },
             dismissButton = { TextButton(onClick = { chan = false }) { Text("إلغاء") } },
+        )
+    }
+    if (note) {
+        var t by remember { mutableStateOf("") }
+        var b by remember { mutableStateOf("") }
+        var tgt by remember { mutableStateOf<Shop?>(null) }
+        var pick by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { note = false }, title = { Text("إرسال إشعار") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Box {
+                    OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) { Text(tgt?.name ?: "كل المحلات", maxLines = 1) }
+                    DropdownMenu(pick, { pick = false }) {
+                        DropdownMenuItem(text = { Text("كل المحلات") }, onClick = { tgt = null; pick = false })
+                        shops.forEach { sh -> DropdownMenuItem(text = { Text(sh.name.ifBlank { sh.login }) }, onClick = { tgt = sh; pick = false }) }
+                    }
+                }
+                OutlinedTextField(t, { if (it.length <= 120) t = it }, singleLine = true, label = { Text("العنوان") })
+                OutlinedTextField(b, { if (it.length <= 1000) b = it }, minLines = 3, maxLines = 6, label = { Text("نص الإشعار") })
+            } },
+            confirmButton = { TextButton(onClick = { vm.sendNote(t, b, tgt?.owner); note = false }, enabled = t.isNotBlank() && b.isNotBlank() && !loading) { Text("إرسال") } },
+            dismissButton = { TextButton(onClick = { note = false }) { Text("إلغاء") } },
         )
     }
     if (addAdmin) {

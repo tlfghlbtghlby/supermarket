@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.NoteAlt
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -264,6 +265,7 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
     var plan by remember { mutableStateOf(false) }
     val sync by vm.sync.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val unread by vm.unreadNotes.collectAsStateWithLifecycle()
     val spin = rememberInfiniteTransition(label = "spin").animateFloat(
         0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "rot",
     )
@@ -279,6 +281,10 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
                                 Icon(Icons.Default.Refresh, "مزامنة الآن", modifier = Modifier.rotate(if (sync.running) spin.value else 0f))
                             }
                             if (pending > 0) Badge(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp)) { Text("$pending") }
+                        }
+                        Box {
+                            IconButton(onClick = { push(Route.Inbox) }) { Icon(Icons.Default.Notifications, "الإشعارات") }
+                            if (unread > 0) Badge(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp)) { Text("$unread") }
                         }
                         IconButton(onClick = { plan = true }) { Icon(Icons.Default.Shield, "الاشتراك") }
                         IconButton(onClick = { push(Route.Settings) }) { Icon(Icons.Default.Settings, "الإعدادات") }

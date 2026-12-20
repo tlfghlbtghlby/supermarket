@@ -198,6 +198,11 @@ fun MainShell(vm: AppVm) {
     var stack by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = routeStackSaver) { mutableStateOf<List<Route>>(listOf(Route.Main(0))) }
     val pop = { stack = stack.dropLast(1) }
     val push = { r: Route -> stack = stack + r }
+    val askNotif = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        vm.registerPush(); vm.loadNotes()
+        if (android.os.Build.VERSION.SDK_INT >= 33 && Push.available(vm.getApplication<android.app.Application>())) askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
     BackHandler(enabled = stack.size > 1) { pop() }
     when (val r = stack.last()) {
         is Route.Main -> MainScreen(vm, r.tab, push)
@@ -208,6 +213,7 @@ fun MainShell(vm: AppVm) {
         is Route.Trash -> TrashScreen(vm, r.kind, pop)
         is Route.Page -> SettingsPage(vm, r.key, pop)
         is Route.Pos -> PosHost(vm, r.key, pop, push)
+        Route.Inbox -> InboxScreen(vm, pop)
     }
 }
 
@@ -378,6 +384,7 @@ private fun Route.enc(): String = when (this) {
     is Route.Trash -> "t:$kind"
     is Route.Page -> "p:$key"
     is Route.Pos -> "x:$key"
+    Route.Inbox -> "i:"
 }
 
 private fun decRoute(s: String): Route {
@@ -390,6 +397,7 @@ private fun decRoute(s: String): Route {
         "t" -> Route.Trash(v.toIntOrNull() ?: 0)
         "p" -> Route.Page(v)
         "x" -> Route.Pos(v)
+        "i" -> Route.Inbox
         else -> Route.Settings
     }
 }
