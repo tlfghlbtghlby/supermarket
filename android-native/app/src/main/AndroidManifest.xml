@@ -31,6 +31,7 @@
             android:windowSoftInputMode="stateAlwaysHidden"
             tools:replace="android:screenOrientation" />
 
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="admin_notes" />
         <service android:name=".PushService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>

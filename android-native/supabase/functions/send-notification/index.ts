@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
     const one = async (t: { device_id: string; token: string }) => {
       const r = await fetch(url, {
         method: "POST", headers: { Authorization: `Bearer ${at}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ message: { token: t.token, data: { title, body, id: String(saved.id) }, android: { priority: "HIGH" } } }),
+        body: JSON.stringify({ message: { token: t.token, notification: { title, body }, data: { title, body, id: String(saved.id) }, android: { priority: "HIGH", notification: { channel_id: "admin_notes" } } } }),
       });
       if (r.ok) sent++;
       else {

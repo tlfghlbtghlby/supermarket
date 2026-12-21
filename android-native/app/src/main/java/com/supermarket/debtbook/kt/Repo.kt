@@ -530,6 +530,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         api = Api(this)
+        Push.ensureChannel(this)
         prefs = Prefs(this)
         db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         engine = SyncEngine(this, api, db)
