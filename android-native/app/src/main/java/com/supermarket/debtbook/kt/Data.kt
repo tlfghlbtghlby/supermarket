@@ -133,6 +133,7 @@ data class ShopE(
     @ColumnInfo(defaultValue = "0") val telegramLinked: Boolean = false,
     @ColumnInfo(defaultValue = "''") val telegramOwner: String = "",
     @ColumnInfo(defaultValue = "0") val telegramAlerts: Boolean = false,
+    @ColumnInfo(defaultValue = "1") val dailyReport: Boolean = true,
 )
 
 @Entity(tableName = "outbox")
@@ -380,7 +381,7 @@ interface AppDao {
 
 @Database(
     entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class, SupplierE::class, SupplierTxE::class, RecE::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {

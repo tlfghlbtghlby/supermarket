@@ -194,6 +194,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         afterAuth()
     }
 
+    suspend fun loginGoogle(idToken: String, nonce: String) {
+        api.signInWithGoogle(idToken, nonce)
+        val admin = try { api.isAdmin() } catch (e: Exception) { false }
+        if (admin) { api.signOut(); throw AuthException("الحساب أو كلمة المرور غير صحيحة") }
+        afterAuth()
+    }
+
     suspend fun register(id: String, pw: String, store: String, owner: String) {
         api.signUp(authEmail(id), pw, store, owner)
         afterAuth()

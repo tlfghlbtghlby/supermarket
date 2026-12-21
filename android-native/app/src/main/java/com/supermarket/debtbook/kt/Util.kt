@@ -18,6 +18,8 @@ object Config {
     // المفتاح العام المخصص للتطبيقات (آمن للتضمين؛ الحماية الفعلية في قواعد الوصول على الخادم)
     const val KEY = "sb_publishable_M02jt_oulzj8I5d3Cuxf6Q_-g11loly"
     const val TRASH_DAYS = 30L
+    // معرّف عميل Google من نوع «ويب» (غير سري). فارغ = يختفي زر الدخول بحساب Google
+    const val GOOGLE_WEB_CLIENT_ID = ""
 }
 
 fun nowIso(): String = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString()

@@ -224,6 +224,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                 telegramLinked = r.s("telegram_chat_id").isNotEmpty(),
                 telegramOwner = r.s("telegram_owner_name"),
                 telegramAlerts = r.b("enable_telegram_alerts"),
+                dailyReport = r.sn("enable_daily_report")?.let { it == "true" } ?: true,
             )
         )
     }

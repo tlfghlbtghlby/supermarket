@@ -329,6 +329,22 @@ fun AuthScreen(vm: AppVm) {
                     if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     else Text(if (register) "إنشاء الحساب" else "دخول", style = MaterialTheme.typography.titleMedium)
                 }
+                if (GoogleAuth.enabled) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            err = null; busy = true
+                            scope.launch {
+                                try {
+                                    GoogleAuth.pick(ctx)?.let { vm.loginGoogle(it.idToken, it.rawNonce) }
+                                } catch (e: Exception) {
+                                    err = friendlyError(e)
+                                } finally { busy = false }
+                            }
+                        },
+                        enabled = !busy, shape = shape, modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) { Text("المتابعة بحساب Google") }
+                }
                 if (register) {
                     Text(
                         "تجربة مجانية 10 أيام بعد إنشاء الحساب",

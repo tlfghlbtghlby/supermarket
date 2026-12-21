@@ -176,6 +176,10 @@ fun TelegramCard(vm: AppVm) {
                     androidx.compose.material3.Switch(shop?.telegramAlerts == true, { vm.run { vm.repo.setTelegramAlerts(it) } })
                     Text("  إرسال إشعار عند كل دين أو دفعة")
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Switch(shop?.dailyReport != false, { vm.run { vm.repo.setDailyReport(it) } })
+                    Text("  تقرير يومي في الساعة 9 مساءً")
+                }
                 OutlinedButton(onClick = { vm.run { vm.repo.telegramUnlink() } }, modifier = Modifier.fillMaxWidth()) { Text("إلغاء الربط") }
             } else if (code == null) {
                 Text("اربط تلغرام ليصلك إشعار فوري بكل دين أو دفعة تُسجَّل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

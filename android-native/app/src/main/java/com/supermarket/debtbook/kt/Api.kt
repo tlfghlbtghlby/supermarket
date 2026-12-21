@@ -99,6 +99,16 @@ class Api(ctx: Context) {
         saveSession(json.parseToJsonElement(r.body).jsonObject)
     }
 
+    /** دخول بحساب Google برمز الهوية. الحساب الجديد يُنشأ تلقائياً بتجربة مجانية */
+    suspend fun signInWithGoogle(idToken: String, nonce: String) {
+        val r = raw(
+            base("/auth/v1/token?grant_type=id_token")
+                .post(body(buildJsonObject { put("provider", "google"); put("id_token", idToken); put("nonce", nonce) })).build()
+        )
+        if (r.code != 200) throw AuthException("تعذر الدخول بحساب Google، حاول مرة أخرى")
+        saveSession(json.parseToJsonElement(r.body).jsonObject)
+    }
+
     suspend fun signUp(email: String, password: String, storeName: String, ownerName: String) {
         val r = raw(
             base("/auth/v1/signup").post(

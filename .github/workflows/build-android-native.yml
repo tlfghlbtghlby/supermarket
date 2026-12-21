@@ -95,6 +95,9 @@ jobs:
           echo "::add-mask::$(cat ~/.signing/pw)"
           echo "ANDROID_KEY_PASSWORD=$(cat ~/.signing/pw)" >> "$GITHUB_ENV"
 
+      - name: Show signing certificate fingerprints
+        run: keytool -list -v -keystore ~/.signing/release.jks -storepass "$(cat ~/.signing/pw)" 2>/dev/null | grep -E "SHA1:|SHA256:" | sed 's/^ *//'
+
       - name: Build debug APK
         working-directory: android-native
         run: gradle :app:assembleDebug :admin:assembleDebug :app:bundleRelease --stacktrace --no-daemon

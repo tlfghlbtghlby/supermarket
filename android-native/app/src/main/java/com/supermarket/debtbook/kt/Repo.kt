@@ -21,6 +21,12 @@ val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     }
 }
 
+val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE shop ADD COLUMN dailyReport INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
 val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS records (id TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT, deletedAt TEXT, PRIMARY KEY(id))")
@@ -283,6 +289,17 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         engine.onLocalWrite()
     }
 
+    suspend fun setDailyReport(on: Boolean) {
+        ensureWritable()
+        val owner = uid()
+        db.withTransaction {
+            val cur = dao.shop() ?: return@withTransaction
+            dao.putShop(cur.copy(dailyReport = on))
+            enqueue("shops", owner, "PATCH", buildJsonObject { put("enable_daily_report", on) })
+        }
+        engine.onLocalWrite()
+    }
+
     suspend fun setTelegramAlerts(on: Boolean) {
         ensureWritable()
         val owner = uid()
@@ -532,7 +549,7 @@ class App : Application() {
         api = Api(this)
         Push.ensureChannel(this)
         prefs = Prefs(this)
-        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
         engine = SyncEngine(this, api, db)
         repo = Repo(db, api, engine)
         realtime = RealtimeTrigger(api) { engine.kick() }
