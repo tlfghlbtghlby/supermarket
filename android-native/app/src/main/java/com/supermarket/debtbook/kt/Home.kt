@@ -51,7 +51,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -300,9 +300,9 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
                     }
                 }
             }
-            FloatingActionButton(
-                onClick = { menu = true }, containerColor = Blue, contentColor = Color.White, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            SmallFloatingActionButton(
+                onClick = { menu = true }, containerColor = Blue, contentColor = Color.White, shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
             ) { Icon(Icons.Default.Menu, "القائمة") }
         }
     }
