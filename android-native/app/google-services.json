@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1060717155132",
+    "project_id": "super-c7068",
+    "storage_bucket": "super-c7068.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1060717155132:android:cfc3c130d3048db6114439",
+        "android_client_info": {
+          "package_name": "com.supermarket.debtbook.kt"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBB210E9nHKy46c2Z5XrXtjQnyunA4STZ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
