@@ -193,7 +193,7 @@ function ListTab({ supplier, nav }: { supplier: boolean; nav: Nav }) {
     </div>)}
     <button className="fab ext" onClick={() => { if (lic.active) setAdding(true); else say('انتهى الاشتراك، التطبيق بوضع المعاينة فقط') }}><Icon n="plus" />{supplier ? 'مورد جديد' : 'زبون جديد'}</button>
     {adding && <PersonDialog supplier={supplier} onClose={() => setAdding(false)} onSave={(f, lim) => { setAdding(false); run(async () => { const id = supplier ? await repo.addSupplier(f.name.trim(), f.company.trim(), f.phone.trim(), f.phone2.trim(), f.category.trim(), f.notes.trim(), lim) : await repo.addDebtor(f.name.trim(), f.phone.trim(), f.address.trim(), f.notes.trim(), lim, f.phone2.trim()); nav.push({ k: supplier ? 'supplier' : 'debtor', id }) }) }} />}
-    {quick && <TxDialog title={`تسديد — ${quick.name}`} defaultNote={String(p.note_pay ?? '')} onClose={() => setQuick(null)} onSave={(a, m, ds, n, c) => { const id = quick.id; setQuick(null); run(() => repo.addTx(id, 'PAYMENT', a, m, ds, n, c), 'تم حفظ التسديد') }} />}
+    {quick && <TxDialog title={`تسديد — ${quick.name}`} defaultNote={String(p.note_pay ?? '')} onClose={() => setQuick(null)} onSave={(a, m, ds, n, c) => { const id = quick.id; setQuick(null); run(() => repo.addTxNotify(id, 'PAYMENT', a, m, ds, n, c), 'تم حفظ التسديد') }} />}
   </div>
 }
 
@@ -229,9 +229,15 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
 }
 
 // ================= صفحة الزبون / المورد =================
+/** إن كان الإرسال التلقائي مفعّلاً يُطلب من هاتف المحل، وإلا يُفتح واتساب والنص جاهزاً */
+function sendWa(phone: string, msg: string) {
+  const open = () => window.open(`https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(msg)}`, '_blank')
+  if (!getPref('wa_cloud', true)) { open(); return }
+  repo.queueWa(phone, msg).then(ok => { if (ok) say('تم إرسال الطلب، سيصل الزبون من هاتف المحل'); else open() }).catch(() => open())
+}
 function remind(name: string, phone: string, balance: number) {
   const s = data.shop; const msg = fillTemplate(s?.whatsappMessage?.trim() || DEF_MSG_REMIND, name, s?.storeName || 'المحل', 0, shopCur(), balance, null, false)
-  window.open(`https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(msg)}`, '_blank')
+  sendWa(phone, msg)
 }
 function sendTxMsg(name: string, phone: string, t: Tx, all: Tx[]) {
   const s = data.shop; const p = getPref('', '') as string; void p
@@ -240,7 +246,7 @@ function sendTxMsg(name: string, phone: string, t: Tx, all: Tx[]) {
   const before = after - (t.type === 'DEBT' ? t.amount : -t.amount)
   const tpl = String(getPref(t.type === 'DEBT' ? 'msg_debt' : 'msg_pay', '')).trim() || (t.type === 'DEBT' ? DEF_MSG_DEBT : DEF_MSG_PAY)
   const msg = fillTemplate(tpl, name, s?.storeName || 'المحل', t.amount, t.currency || shopCur(), after, before, getPref('show_prev_debt', true))
-  window.open(`https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(msg)}`, '_blank')
+  sendWa(phone, msg)
 }
 export function PartyScreen({ id, supplier, nav }: { id: string; supplier: boolean; nav: Nav }) {
   const v = useVersion(); const p = usePrefs(); const lic = useLicense(); const cur = shopCur()
@@ -280,7 +286,7 @@ export function PartyScreen({ id, supplier, nav }: { id: string; supplier: boole
     {dlg === 'edit' && <PersonDialog supplier={supplier} initial={e} onClose={() => setDlg('')} onSave={(f, lim) => { setDlg(''); run(() => supplier ? repo.updateSupplier(id, f.name.trim(), f.company.trim(), f.phone.trim(), f.phone2.trim(), f.category.trim(), f.notes.trim(), lim) : repo.updateDebtor(id, f.name.trim(), f.phone.trim(), f.address.trim(), f.notes.trim(), lim, f.phone2.trim())) }} />}
     {(dlg === 'plus' || dlg === 'minus') && <TxDialog bill={supplier && dlg === 'plus'} title={supplier ? (dlg === 'plus' ? 'فاتورة جديدة' : 'تسديد للمورد') : (dlg === 'plus' ? 'إضافة دين' : 'إضافة دفعة')}
       defaultNote={String(p[supplier ? (dlg === 'plus' ? 'note_sup_bill' : 'note_sup_pay') : (dlg === 'plus' ? 'note_debt' : 'note_pay')] ?? '')} onClose={() => setDlg('')}
-      onSave={(a, m, ds, n, c, inv) => { const k = dlg; setDlg(''); run(async () => { if (supplier) await repo.addSupplierTx(id, k === 'plus' ? 'SUPPLY_BILL' : 'SUPPLY_PAYMENT', a, m, ds, n, inv, c); else await repo.addTx(id, k === 'plus' ? 'DEBT' : 'PAYMENT', a, m, ds, n, c); if (p.back_after_add !== false) nav.back() }, 'تم الحفظ') }} />}
+      onSave={(a, m, ds, n, c, inv) => { const k = dlg; setDlg(''); run(async () => { if (supplier) await repo.addSupplierTx(id, k === 'plus' ? 'SUPPLY_BILL' : 'SUPPLY_PAYMENT', a, m, ds, n, inv, c); else await repo.addTxNotify(id, k === 'plus' ? 'DEBT' : 'PAYMENT', a, m, ds, n, c); if (p.back_after_add !== false) nav.back() }, 'تم الحفظ') }} />}
     {dlg === 'del' && <Confirm danger title={supplier ? 'حذف المورد' : 'حذف الزبون'} text={`سيُنقل ${e.name} وحركاته إلى سلة المحذوفات ويمكنك استرجاعه خلال ${TRASH_DAYS} يوماً.`} ok="حذف" onClose={() => setDlg('')} onOk={() => run(async () => { await (supplier ? repo.trashSupplier(id) : repo.trashDebtor(id)); nav.back() })} />}
     {delTx && <Confirm danger title="حذف الحركة" text="ستنتقل الحركة إلى سلة المحذوفات ويمكن استرجاعها." ok="حذف" onClose={() => setDelTx('')} onOk={() => run(() => supplier ? repo.trashSupplierTx(delTx) : repo.trashTx(delTx))} />}
   </div>
@@ -338,6 +344,7 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
       <ToggleRow icon="calc" title="استخدام الحاسبة عند الإضافة" sub="فتح الحاسبة تلقائياً عند إضافة المبلغ" k="calc_on_add" />
       <Nav icon="note" title="ملاحظات الحركات الافتراضية" sub="نص يظهر تلقائياً عند تسجيل كل حركة" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'notes' })} />
       <ToggleRow icon="search" title="بحث الزبائن في الرئيسية" sub="إظهار شريط بحث الزبائن في الصفحة الرئيسية" k="search_customers_home" />
+      <ToggleRow icon="send" title="إرسال رسائل الزبائن تلقائياً" sub="يرسلها هاتف المحل عبر واتساب عند الدين أو التسديد أو البيع الآجل" k="wa_cloud" def />
       <ToggleRow icon="undo" title="العودة بعد إضافة المبلغ" sub="الرجوع تلقائياً بعد حفظ الحركة" k="back_after_add" def />
       <Nav icon="eye" title="إخفاء أرقام الرئيسية" sub="اختر البطاقات التي تُخفى أرقامها" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'hide_home' })} />
       <ToggleRow icon="bolt" title="زر التسديد السريع" sub="التسديد مباشرة من قائمة الزبائن" k="quick_pay" />

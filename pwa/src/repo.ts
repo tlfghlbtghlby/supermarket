@@ -2,7 +2,9 @@ import * as api from './api'
 import * as st from './store'
 import { data, Debtor, Tx, Supplier, SupplierTx, Rec } from './store'
 import { getLicense, onLocalWrite } from './sync'
-import { nowIso, parseTime, uuid } from './util'
+import { nowIso, parseTime, uuid, whatsappNumber, currencyLabel } from './util'
+import { fillTemplate, DEF_MSG_DEBT, DEF_MSG_PAY } from './msgs'
+import { getPref } from './prefs'
 
 const ensureWritable = () => { if (!getLicense().active) throw new Error('readonly') }
 const uid = () => api.userId() ?? (() => { throw new api.AuthError('سجّل الدخول أولاً') })()
@@ -37,6 +39,28 @@ export async function addTx(debtorId: string, type: 'DEBT' | 'PAYMENT', amount: 
   ne(p, 'payment_method', method); ne(p, 'description', description); ne(p, 'notes', notes); ne(p, 'currency', currency)
   const row: Tx = { id, debtorId, type, amount, occurredAt: now, description, notes, paymentMethod: method, invoiceNumber: '', currency, createdAt: now, updatedAt: null, deletedAt: null }
   await st.write('transactions', [row], [{ tbl: 'transactions', rowId: id, op: 'INSERT', payload: p }]); onLocalWrite(); return id
+}
+/** يضع طلب إرسال في السحابة، فيرسله هاتف المحل (الأندرويد) تلقائياً من رقم المحل */
+export async function queueWa(phone: string, text: string) {
+  const num = whatsappNumber(phone); if (num.length < 8) return false
+  await api.insert('wa_outbox', { id: uuid(), owner_id: uid(), phone: num, text })
+  return true
+}
+/** يسجّل حركة للزبون ثم يطلب إرسال رسالتها للزبون عبر هاتف المحل */
+export async function addTxNotify(debtorId: string, type: 'DEBT' | 'PAYMENT', amount: number, method: string, description: string, notes: string, currency = '') {
+  const id = await addTx(debtorId, type, amount, method, description, notes, currency)
+  try {
+    const d = data.debtors.get(debtorId); const phone = d?.phone || d?.phone2 || ''
+    if (d && phone && getPref('wa_cloud', true)) {
+      const same = [...data.transactions.values()].filter(x => x.debtorId === debtorId && !x.deletedAt && x.currency === currency)
+      const after = same.reduce((a, x) => a + (x.type === 'DEBT' ? x.amount : -x.amount), 0)
+      const before = after - (type === 'DEBT' ? amount : -amount)
+      const tpl = String(getPref(type === 'DEBT' ? 'msg_debt' : 'msg_pay', '')).trim() || (type === 'DEBT' ? DEF_MSG_DEBT : DEF_MSG_PAY)
+      const sh = data.shop
+      await queueWa(phone, fillTemplate(tpl, d.name, sh?.storeName || 'المحل', amount, currency || currencyLabel(sh?.currency ?? ''), after, before, getPref('show_prev_debt', true)))
+    }
+  } catch { /* تعذر طلب الرسالة: الحركة محفوظة والإرسال اليدوي متاح */ }
+  return id
 }
 export async function trashTx(id: string) {
   ensureWritable(); const cur = data.transactions.get(id); if (!cur) return; const ts = nowIso()
@@ -145,7 +169,7 @@ export async function finishSale(lines: CartLine[], discount: number, customerId
   const ch = stockChanges(lines, -1)
   const row: Rec = { id, kind: 'sale', data: d, createdAt: now, updatedAt: null, deletedAt: null }
   await st.writeMany({ records: [row, ...ch.rows] }, [{ tbl: 'records', rowId: id, op: 'INSERT', payload: { id, owner_id: owner, kind: 'sale', data: d } }, ...ch.ops])
-  if (credit && customerId && total > 0) await addTx(customerId, 'DEBT', total, '', 'فاتورة بيع', '')
+  if (credit && customerId && total > 0) await addTxNotify(customerId, 'DEBT', total, '', 'فاتورة بيع', '')
   onLocalWrite(); return id
 }
 export async function finishPurchase(lines: CartLine[], supplierId: string | null, supplierName: string, paid: number): Promise<string> {
