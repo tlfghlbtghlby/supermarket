@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import androidx.room.withTransaction
 import java.util.UUID
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -547,6 +548,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         api = Api(this)
+        CrashLog.install(this)
         Push.ensureChannel(this)
         prefs = Prefs(this)
         db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
@@ -556,5 +558,6 @@ class App : Application() {
         SyncScheduler.schedulePeriodic(this)
         NetworkWatcher(this) { engine.kick() }.start()
         if (api.userId != null) engine.kick()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { kotlinx.coroutines.delay(6000); try { CrashLog.flush(this@App) } catch (_: Throwable) { } }
     }
 }
