@@ -52,7 +52,7 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
     } catch (e) { setErr(api.friendlyError(e)) } finally { setBusy(false) }
   }
   return <div className="auth">
-    <div className="hero"><img src="/icon-192.png" alt="" /><h2>دفتر ديون السوبرماركت</h2><p>سجّل ديون زبائنك بسهولة، وبياناتك محفوظة وآمنة</p></div>
+    <div className="hero"><img src="/icon-192.png" alt="" /><h2>VIP Market</h2><p>سجّل ديون زبائنك بسهولة، وبياناتك محفوظة وآمنة</p></div>
     <div className="panel">
       <div className="seg"><button className={!reg ? 'on' : ''} onClick={() => { setReg(false); setErr('') }}>تسجيل الدخول</button><button className={reg ? 'on' : ''} onClick={() => { setReg(true); setErr('') }}>حساب جديد</button></div>
       {reg && <><Field label="اسم المحل" value={store} onChange={setStore} /><Field label="اسم صاحب المحل" value={owner} onChange={setOwner} /></>}

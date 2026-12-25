@@ -1,5 +1,5 @@
 // يخزّن واجهة التطبيق ليعمل دون إنترنت. البيانات نفسها مخزنة في قاعدة الجهاز.
-const V = 'dl-v1';
+const V = 'dl-v2';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => c.addAll(['/', '/index.html']))); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
