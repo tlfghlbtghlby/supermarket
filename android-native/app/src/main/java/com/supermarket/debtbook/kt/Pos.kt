@@ -402,7 +402,8 @@ fun CartScreen(vm: AppVm, mode: String, onBack: () -> Unit) {
             if (credit && customer == null) { vm.say("اختر الزبون للبيع بالدين"); return }
             val c = customer
             vm.run {
-                vm.repo.finishSale(lines, disc, if (credit) c?.id else null, if (credit) c?.name ?: "" else "", credit)
+                vm.repo.finishSale(lines, disc, if (credit) c?.id else null, if (credit) c?.name ?: "" else "", credit, recordDebt = false)
+                if (credit && c != null && total > 0) vm.addDebtorTxWithMessage(c.id, "DEBT", total, "", "فاتورة بيع", "")
                 if (print) try { vm.printSale(lines, disc, total, if (credit) c?.name ?: "" else "") } catch (e: Exception) { vm.say("تعذرت الطباعة: " + friendlyError(e)) }
                 vm.say("تم حفظ الفاتورة")
             }

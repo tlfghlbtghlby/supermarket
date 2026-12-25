@@ -224,7 +224,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
     }
 
     /** إنهاء فاتورة بيع: يحفظ الفاتورة وينقص المخزون، وعند البيع بالدين يسجل دين على الزبون */
-    suspend fun finishSale(lines: List<CartLine>, discount: Double, customerId: String?, customerName: String, credit: Boolean): String {
+    suspend fun finishSale(lines: List<CartLine>, discount: Double, customerId: String?, customerName: String, credit: Boolean, recordDebt: Boolean = true): String {
         ensureWritable()
         require(lines.isNotEmpty())
         val sum = lines.sumOf { it.price * it.qty }
@@ -241,7 +241,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
             enqueue("records", id, "INSERT", buildJsonObject { put("id", id); put("owner_id", owner); put("kind", "sale"); put("data", data) })
             lines.filter { it.pid.isNotBlank() }.forEach { bumpStock(it.pid, -it.qty) }
         }
-        if (credit && customerId != null && total > 0) addTx(customerId, "DEBT", total, "", "فاتورة بيع", "")
+        if (recordDebt && credit && customerId != null && total > 0) addTx(customerId, "DEBT", total, "", "فاتورة بيع", "")
         engine.onLocalWrite()
         return id
     }
