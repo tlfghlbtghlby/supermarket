@@ -113,6 +113,16 @@ class AdminVm(app: Application) : AndroidViewModel(app) {
         say("تم تغيير كلمة المرور")
     }
 
+    fun resetShopPw(owner: String, pw: String) = launch {
+        try {
+            api.fn("admin-reset-password", buildJsonObject { put("owner", owner); put("password", pw) })
+            say("تم تعيين كلمة المرور الجديدة. أعطها لصاحب المحل")
+        } catch (e: ApiErr) {
+            if (e.forbidden) throw e
+            say("تعذّر تغيير كلمة المرور، تأكد من الاتصال وحاول مرة أخرى")
+        }
+    }
+
     fun logout() { api.signOut(); loggedIn.value = false; shops.value = emptyList() }
 
     private suspend fun load() {
@@ -416,6 +426,7 @@ private fun ShopDetail(vm: AdminVm, s: Shop) {
     val devs by vm.devices.collectAsStateWithLifecycle()
     var custom by remember { mutableStateOf("") }
     var confirmEnd by remember { mutableStateOf(false) }
+    var resetPw by remember { mutableStateOf(false) }
     val d = s.daysLeft
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(s.name.ifBlank { "محل بدون اسم" }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -443,6 +454,8 @@ private fun ShopDetail(vm: AdminVm, s: Shop) {
         }
         OutlinedButton(onClick = { confirmEnd = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Red), modifier = Modifier.fillMaxWidth()) { Text("إنهاء الاشتراك الآن") }
         HorizontalDivider()
+        OutlinedButton(onClick = { resetPw = true }, modifier = Modifier.fillMaxWidth()) { Text("تعيين كلمة مرور جديدة لصاحب المحل") }
+        HorizontalDivider()
         Text("الأجهزة", fontWeight = FontWeight.Bold, fontSize = 17.sp)
         when {
             devs == null -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -458,6 +471,20 @@ private fun ShopDetail(vm: AdminVm, s: Shop) {
                 }
             }
         }
+    }
+    if (resetPw) {
+        var nw by remember { mutableStateOf("") }
+        var nw2 by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { resetPw = false }, title = { Text("كلمة مرور جديدة") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اكتب كلمة مرور جديدة لـ ${s.name.ifBlank { s.login }} ثم أعطها له. كلمته القديمة لا تُعرض لأحد.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(nw, { nw = it }, singleLine = true, label = { Text("كلمة المرور الجديدة (8 أحرف فأكثر)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                OutlinedTextField(nw2, { nw2 = it }, singleLine = true, label = { Text("أعد كتابتها") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            } },
+            confirmButton = { TextButton(onClick = { vm.resetShopPw(s.owner, nw); resetPw = false }, enabled = nw.length >= 8 && nw == nw2) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { resetPw = false }) { Text("إلغاء") } },
+        )
     }
     if (confirmEnd) AlertDialog(
         onDismissRequest = { confirmEnd = false }, title = { Text("إنهاء الاشتراك") },
