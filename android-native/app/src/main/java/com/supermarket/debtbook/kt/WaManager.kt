@@ -124,7 +124,7 @@ object WaManager {
     suspend fun pullCloud(ctx: Context) {
         val api = (ctx.applicationContext as App).api
         if (api.userId == null) return
-        val (rows, _) = api.select("wa_outbox", listOf("select" to "id,phone,text", "status" to "eq.pending", "order" to "created_at.asc", "limit" to "20"))
+        val (rows, _) = api.select("wa_outbox", listOf("select" to "id,phone,text", "status" to "eq.pending", "created_at" to "gte.${java.time.Instant.now().minusSeconds(3 * 86400)}", "order" to "created_at.asc", "limit" to "20"))
         for (r in rows) {
             val o = r.jsonObject
             val id = o.s("id")
