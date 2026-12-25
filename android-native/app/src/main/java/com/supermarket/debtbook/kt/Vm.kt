@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,17 +28,22 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val uid: StateFlow<String?> = api.uidFlow
 
     private fun <T> Flow<T>.hot(init: T): StateFlow<T> = stateIn(viewModelScope, SharingStarted.Eagerly, init)
+    /** تعمل فقط والشاشة تعرضها: توفّر معالجاً وبطارية */
+    private fun <T> Flow<T>.warm(init: T): StateFlow<T> = stateIn(viewModelScope, SharingStarted.WhileSubscribed(8000), init)
+    /** يدمج التحديثات المتتالية (مثل المزامنة) في تحديث واحد */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun <T> Flow<T>.calm(init: T): StateFlow<T> = debounce(90).hot(init)
 
-    val debtors = dao.debtorRows().hot(emptyList())
+    val debtors = dao.debtorRows().calm(emptyList())
     val shop = dao.shopFlow().hot(null)
-    val recent = dao.recentTx().hot(emptyList())
+    val recent = dao.recentTx().calm(emptyList())
     fun recs(kind: String) = dao.recs(kind)
-    val trashedRecs = dao.trashedRecs().hot(emptyList())
-    val products = dao.recs("product").hot(emptyList())
+    val trashedRecs = dao.trashedRecs().warm(emptyList())
+    val products = dao.recs("product").warm(emptyList())
     val debtorCur = dao.debtorCurBalances().hot(emptyList())
     val supplierCur = dao.supplierCurBalances().hot(emptyList())
-    val trashedDebtors = dao.trashedDebtors().hot(emptyList())
-    val trashedTx = dao.trashedTx().hot(emptyList())
+    val trashedDebtors = dao.trashedDebtors().warm(emptyList())
+    val trashedTx = dao.trashedTx().warm(emptyList())
     val paidToday = dao.paidSince(
         LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toString()
     ).hot(0.0)
@@ -48,10 +54,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     val prefs = a.prefs
     val ps = prefs.state
-    val suppliers = dao.supplierRows().hot(emptyList())
-    val recentSupplierTx = dao.recentSupplierTx().hot(emptyList())
-    val trashedSuppliers = dao.trashedSuppliers().hot(emptyList())
-    val trashedSupplierTx = dao.trashedSupplierTx().hot(emptyList())
+    val suppliers = dao.supplierRows().calm(emptyList())
+    val recentSupplierTx = dao.recentSupplierTx().calm(emptyList())
+    val trashedSuppliers = dao.trashedSuppliers().warm(emptyList())
+    val trashedSupplierTx = dao.trashedSupplierTx().warm(emptyList())
     private val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toString()
     val custTxToday = dao.txCountSince(dayStart).hot(0)
     val supTxToday = dao.supplierTxCountSince(dayStart).hot(0)

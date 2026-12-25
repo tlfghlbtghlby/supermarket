@@ -220,13 +220,16 @@ fun ProductsScreen(vm: AppVm, onBack: () -> Unit) {
     var adding by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var del by remember { mutableStateOf<RecE?>(null) }
     val soon = LocalDate.now().plusDays(30).toString()
-    val list = recs.map { it to it.prod() }.filter { (_, p) ->
-        (q.isBlank() || p.name.contains(q.trim(), true) || p.barcode.contains(q.trim())) &&
-            when (filter) {
-                "OUT" -> p.qty <= 0
-                "EXP" -> p.expiry.isNotBlank() && p.expiry <= soon
-                else -> true
-            }
+    val parsed = remember(recs) { recs.map { it to it.prod() } }
+    val list = remember(parsed, q, filter, soon) {
+        parsed.filter { (_, p) ->
+            (q.isBlank() || p.name.contains(q.trim(), true) || p.barcode.contains(q.trim())) &&
+                when (filter) {
+                    "OUT" -> p.qty <= 0
+                    "EXP" -> p.expiry.isNotBlank() && p.expiry <= soon
+                    else -> true
+                }
+        }
     }
     fun guard(b: () -> Unit) { if (lic.active) b() else vm.say("انتهى الاشتراك، التطبيق بوضع المعاينة فقط") }
     Scaffold(
@@ -373,7 +376,7 @@ fun CartScreen(vm: AppVm, mode: String, onBack: () -> Unit) {
     var paid by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf(false) }
     val prods = remember(recs) { recs.map { it.prod() } }
-    val list = prods.filter { q.isBlank() || it.name.contains(q.trim(), true) || it.barcode.contains(q.trim()) }.take(60)
+    val list = remember(prods, q) { prods.filter { q.isBlank() || it.name.contains(q.trim(), true) || it.barcode.contains(q.trim()) }.take(60) }
 
     fun beep() {
         if (ps.bool(K.BARCODE_SOUND, true)) try { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80).startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120) } catch (_: Exception) { }
@@ -513,7 +516,7 @@ fun InvoicesScreen(vm: AppVm, kind: String, onBack: () -> Unit, onNew: () -> Uni
     var show by remember { mutableStateOf<RecE?>(null) }
     var del by remember { mutableStateOf<RecE?>(null) }
     val todayStart = periodStart("DAY")
-    val todayTotal = recs.filter { it.inPeriod(todayStart) }.sumOf { parseObj(it.data).d("total") ?: 0.0 }
+    val todayTotal = remember(recs) { recs.filter { it.inPeriod(todayStart) }.sumOf { parseObj(it.data).d("total") ?: 0.0 } }
     Scaffold(
         topBar = { PosBar(if (sale) "المبيعات" else "المشتريات", onBack) },
         floatingActionButton = { ExtendedFloatingActionButton(onClick = onNew, icon = { Icon(Icons.Default.Add, null) }, text = { Text(if (sale) "بيع جديد" else "فاتورة شراء") }) },
@@ -577,7 +580,8 @@ fun ExpensesScreen(vm: AppVm, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf<RecE?>(null) }
     val day = periodStart("DAY"); val month = periodStart("MONTH")
-    fun tot(s: Instant?) = recs.filter { it.inPeriod(s) }.sumOf { parseObj(it.data).d("amount") ?: 0.0 }
+    val amounts = remember(recs) { recs.map { it to (parseObj(it.data).d("amount") ?: 0.0) } }
+    fun tot(s: Instant?) = amounts.filter { it.first.inPeriod(s) }.sumOf { it.second }
     Scaffold(
         topBar = { PosBar("الصرفيات", onBack) },
         floatingActionButton = { ExtendedFloatingActionButton(onClick = { if (lic.active) adding = true else vm.say("انتهى الاشتراك، التطبيق بوضع المعاينة فقط") }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("صرفية جديدة") }) },
@@ -705,15 +709,19 @@ fun ReportsScreen(vm: AppVm, onBack: () -> Unit) {
     val cur = currencyLabel(shop?.currency ?: "")
     var period by remember { mutableStateOf("DAY") }
     val s = periodStart(period)
-    val ps = sales.filter { it.inPeriod(s) }.map { parseObj(it.data) }
-    val revenue = ps.sumOf { it.d("total") ?: 0.0 }
-    val cost = ps.sumOf { o -> (o["items"] as? JsonArray)?.sumOf { e -> val i = e.jsonObject; (i.d("cost") ?: 0.0) * (i.d("qty") ?: 0.0) } ?: 0.0 }
-    val spent = expenses.filter { it.inPeriod(s) }.sumOf { parseObj(it.data).d("amount") ?: 0.0 }
-    val bought = purchases.filter { it.inPeriod(s) }.sumOf { parseObj(it.data).d("total") ?: 0.0 }
-    val profit = revenue - cost - spent
-    val top = ps.flatMap { o -> (o["items"] as? JsonArray)?.map { it.jsonObject } ?: emptyList() }
-        .groupBy { it.s("name") }.map { (n, l) -> n to l.sumOf { it.d("qty") ?: 0.0 } }.sortedByDescending { it.second }.take(5)
-    val low = prods.map { it.prod() }.filter { it.qty <= 0 }.take(10)
+    val rep = remember(sales, purchases, expenses, prods, period) {
+        val ps = sales.filter { it.inPeriod(s) }.map { parseObj(it.data) }
+        val revenue = ps.sumOf { it.d("total") ?: 0.0 }
+        val cost = ps.sumOf { o -> (o["items"] as? JsonArray)?.sumOf { e -> val i = e.jsonObject; (i.d("cost") ?: 0.0) * (i.d("qty") ?: 0.0) } ?: 0.0 }
+        val spent = expenses.filter { it.inPeriod(s) }.sumOf { parseObj(it.data).d("amount") ?: 0.0 }
+        val bought = purchases.filter { it.inPeriod(s) }.sumOf { parseObj(it.data).d("total") ?: 0.0 }
+        val top = ps.flatMap { o -> (o["items"] as? JsonArray)?.map { it.jsonObject } ?: emptyList() }
+            .groupBy { it.s("name") }.map { (n, l) -> n to l.sumOf { it.d("qty") ?: 0.0 } }.sortedByDescending { it.second }.take(5)
+        val low = prods.map { it.prod() }.filter { it.qty <= 0 }.take(10)
+        RepData(ps.size, revenue, cost, spent, bought, top, low)
+    }
+    val revenue = rep.revenue; val spent = rep.spent; val bought = rep.bought; val top = rep.top; val low = rep.low
+    val profit = revenue - rep.cost - spent
     Scaffold(topBar = { PosBar("مركز التقارير", onBack) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -721,7 +729,7 @@ fun ReportsScreen(vm: AppVm, onBack: () -> Unit) {
                     listOf("DAY" to "اليوم", "WEEK" to "7 أيام", "MONTH" to "30 يوم", "ALL" to "الكل").forEach { (k, l) -> FilterChip(period == k, { period = k }, label = { Text(l) }) }
                 }
             }
-            item { StatTile("${fmtMoney(revenue)} $cur", "المبيعات (${ps.size} فاتورة)", Icons.Default.Receipt, false, Modifier.fillMaxWidth()) }
+            item { StatTile("${fmtMoney(revenue)} $cur", "المبيعات (${rep.count} فاتورة)", Icons.Default.Receipt, false, Modifier.fillMaxWidth()) }
             item { StatTile("${fmtMoney(profit)} $cur", "صافي الربح التقريبي", Icons.Default.Assessment, false, Modifier.fillMaxWidth()) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -744,3 +752,5 @@ fun ReportsScreen(vm: AppVm, onBack: () -> Unit) {
         }
     }
 }
+
+private class RepData(val count: Int, val revenue: Double, val cost: Double, val spent: Double, val bought: Double, val top: List<Pair<String, Double>>, val low: List<Prod>)

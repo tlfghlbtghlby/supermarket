@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
         }
         ticker = lifecycleScope.launch {
             while (true) {
-                delay(30_000)
+                delay(90_000)
                 if (app.api.userId != null) app.engine.kick()
             }
         }

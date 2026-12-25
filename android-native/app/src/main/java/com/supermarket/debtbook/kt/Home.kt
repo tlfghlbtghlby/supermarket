@@ -158,13 +158,13 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
     val cur = currencyLabel(shop?.currency ?: "")
     val hidden = ps.str(K.HIDE_HOME).split(",").toSet()
     var q by rememberSaveable { mutableStateOf("") }
-    val custDebt = debtors.sumOf { if (it.balance > 0) it.balance else 0.0 }
-    val supDebt = suppliers.sumOf { if (it.balance > 0) it.balance else 0.0 }
+    val custDebt = remember(debtors) { debtors.sumOf { if (it.balance > 0) it.balance else 0.0 } }
+    val supDebt = remember(suppliers) { suppliers.sumOf { if (it.balance > 0) it.balance else 0.0 } }
     val custCur by vm.debtorCur.collectAsStateWithLifecycle()
     val supCur by vm.supplierCur.collectAsStateWithLifecycle()
     fun sumCur(l: List<CurBal>) = l.filter { it.balance > 0 }.groupBy { it.currency }.map { (c, v) -> "${fmtMoney(v.sumOf { it.balance })} $c" }.joinToString("  •  ")
-    val custExtra = sumCur(custCur)
-    val supExtra = sumCur(supCur)
+    val custExtra = remember(custCur) { sumCur(custCur) }
+    val supExtra = remember(supCur) { sumCur(supCur) }
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

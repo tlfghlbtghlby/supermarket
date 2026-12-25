@@ -283,7 +283,8 @@ fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
     var quick by remember { mutableStateOf<DebtorRow?>(null) }
 
     val sorts = listOf("HIGHEST" to "الأعلى دَيناً", "LOWEST" to "الأقل دَيناً", "RECENT" to "آخر نشاط", "NAME" to "الاسم")
-    val list = debtors.asSequence()
+    val curByOwner = remember(curBals) { curBals.groupBy { it.ownerKey } }
+    val list = remember(debtors, q, filter, sort) { debtors.asSequence()
         .filter { q.isBlank() || it.name.contains(q.trim(), true) || normalizePhone(it.phone).contains(normalizePhone(q)) && normalizePhone(q).isNotEmpty() }
         .filter {
             when (filter) {
@@ -300,7 +301,7 @@ fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
                 "NAME" -> compareBy<DebtorRow> { it.name }
                 else -> compareByDescending<DebtorRow> { it.balance }
             }
-        ).toList()
+        ).toList() }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -331,7 +332,7 @@ fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${fmtMoney(d.balance)} $cur", color = if (d.balance > 0) DebtRed else PaidGreen, fontWeight = FontWeight.Bold)
-                            ExtraBalances(curBals.filter { it.ownerKey == d.id }, DebtRed, PaidGreen)
+                            ExtraBalances(curByOwner[d.id] ?: emptyList(), DebtRed, PaidGreen)
                             if (d.overLimit) Text("تجاوز الحد", style = MaterialTheme.typography.labelSmall, color = DebtRed)
                         }
                         if (ps.bool(K.QUICK_PAY) && d.balance > 0) {

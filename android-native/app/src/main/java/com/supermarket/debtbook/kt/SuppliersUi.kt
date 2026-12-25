@@ -103,8 +103,9 @@ fun SuppliersTab(vm: AppVm, onOpen: (String) -> Unit) {
     val cur = currencyLabel(shop?.currency ?: "")
     var q by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
-    val list = list0.filter { q.isBlank() || it.name.contains(q.trim(), true) || it.companyName.contains(q.trim(), true) }
-        .sortedByDescending { it.balance }
+    val supByOwner = remember(supCurAll) { supCurAll.groupBy { it.ownerKey } }
+    val list = remember(list0, q) { list0.filter { q.isBlank() || it.name.contains(q.trim(), true) || it.companyName.contains(q.trim(), true) }
+        .sortedByDescending { it.balance } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             OutlinedTextField(
@@ -124,7 +125,7 @@ fun SuppliersTab(vm: AppVm, onOpen: (String) -> Unit) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${fmtMoney(s.balance)} $cur", color = if (s.balance > 0) Orange else PaidGreen, fontWeight = FontWeight.Bold)
-                            ExtraBalances(supCurAll.filter { it.ownerKey == s.id }, Orange, PaidGreen)
+                            ExtraBalances(supByOwner[s.id] ?: emptyList(), Orange, PaidGreen)
                         }
                     }
                     HorizontalDivider()
