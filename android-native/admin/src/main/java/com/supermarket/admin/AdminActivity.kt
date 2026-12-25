@@ -252,7 +252,7 @@ private fun LoginScreen(vm: AdminVm) {
             Icon(Icons.Default.AdminPanelSettings, null, tint = Violet, modifier = Modifier.size(46.dp))
         }
         Spacer(Modifier.height(18.dp))
-        Text("إدارة السوبرماركت", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("إدارة VIP Market", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("دخول المدير فقط", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(26.dp))
         OutlinedTextField(user, { user = it }, label = { Text("البريد أو رقم الهاتف") }, singleLine = true, modifier = Modifier.fillMaxWidth())

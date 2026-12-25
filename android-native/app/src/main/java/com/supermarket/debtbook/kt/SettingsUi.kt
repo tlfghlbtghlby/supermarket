@@ -597,7 +597,7 @@ private fun WaLinkPage(vm: AppVm, onBack: () -> Unit) {
                 Chip(if (queued > 0) "$queued بالانتظار" else "جاهز", if (queued > 0) Orange else Green)
             }
             OutlinedTextField(testTo, { testTo = it }, label = { Text("رقم لرسالة تجريبية") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-            Button(enabled = testTo.filter { it.isDigit() }.length >= 8, onClick = { WaManager.enqueue(ctx, testTo, "رسالة تجريبية من تطبيق دفتر الديون ✓"); vm.say("أُضيفت للإرسال") }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("إرسال رسالة تجريبية") }
+            Button(enabled = testTo.filter { it.isDigit() }.length >= 8, onClick = { WaManager.enqueue(ctx, testTo, "رسالة تجريبية من تطبيق VIP Market ✓"); vm.say("أُضيفت للإرسال") }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("إرسال رسالة تجريبية") }
             err?.let { Text("آخر خطأ: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
             var unrestricted by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(ctx.packageName)) }

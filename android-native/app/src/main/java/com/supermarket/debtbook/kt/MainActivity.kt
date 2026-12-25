@@ -260,7 +260,7 @@ fun AuthScreen(vm: AppVm) {
             painterResource(R.drawable.app_logo), null,
             Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).padding(4.dp),
         )
-        Text("دفتر ديون السوبرماركت", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+        Text("VIP Market", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
         Text(
             "سجّل ديون زبائنك بسهولة، وبياناتك محفوظة وآمنة",
             color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,

@@ -104,7 +104,7 @@ fun AppHeader(vm: AppVm, title: String) {
 }
 
 fun renewIntent(ctx: Context, code: String): Boolean {
-    val msg = "السلام عليكم، أرغب بتفعيل أو تجديد اشتراك تطبيق دفتر ديون السوبرماركت.\nرمز حسابي: $code"
+    val msg = "السلام عليكم، أرغب بتفعيل أو تجديد اشتراك تطبيق VIP Market.\nرمز حسابي: $code"
     return try {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$SUPPORT_WHATSAPP?text=${Uri.encode(msg)}")))
         true
