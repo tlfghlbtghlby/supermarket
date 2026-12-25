@@ -4,10 +4,10 @@ import { TABLES, TableName } from './idb'
 import { nowIso, parseTime } from './util'
 
 export type Debtor = { id: string; name: string; phone: string; phone2: string; address: string; notes: string; creditLimit: number | null; createdAt: string; updatedAt: string | null; deletedAt: string | null }
-export type Tx = { id: string; debtorId: string; type: 'DEBT' | 'PAYMENT'; amount: number; occurredAt: string; description: string; notes: string; paymentMethod: string; invoiceNumber: string; currency: string; createdAt: string; updatedAt: string | null; deletedAt: string | null }
+export type Tx = { id: string; debtorId: string; type: 'DEBT' | 'PAYMENT'; amount: number; occurredAt: string; description: string; notes: string; paymentMethod: string; invoiceNumber: string; currency: string; createdBy?: string; createdAt: string; updatedAt: string | null; deletedAt: string | null }
 export type Supplier = { id: string; name: string; companyName: string; phone: string; phone2: string; category: string; notes: string; creditLimit: number | null; createdAt: string; updatedAt: string | null; deletedAt: string | null }
 export type SupplierTx = Omit<Tx, 'debtorId' | 'type'> & { supplierId: string; type: 'SUPPLY_BILL' | 'SUPPLY_PAYMENT' }
-export type Rec = { id: string; kind: string; data: Record<string, any>; createdAt: string; updatedAt: string | null; deletedAt: string | null }
+export type Rec = { id: string; kind: string; data: Record<string, any>; createdBy?: string; createdAt: string; updatedAt: string | null; deletedAt: string | null }
 export type Shop = { ownerId: string; storeName: string; ownerName: string; phone: string; address: string; currency: string; whatsappMessage: string; strictCreditLimit: boolean; shopCode: string; telegramLinked: boolean; telegramOwner: string; telegramAlerts: boolean; dailyReport: boolean }
 export type OutboxOp = { seq?: number; tbl: string; rowId: string; op: 'INSERT' | 'PATCH'; payload: Record<string, unknown>; failed: boolean; error: string | null }
 

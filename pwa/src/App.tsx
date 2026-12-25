@@ -6,6 +6,7 @@ import * as sync from './sync'
 import { AuthScreen, MainScreen, PartyScreen, TxListScreen, TrashScreen, SettingsScreen, SettingsPage, Route, Nav } from './screens'
 import { ToastHost } from './ui'
 import { PosScreen } from './pos'
+import { StaffPage } from './staff'
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -51,7 +52,8 @@ export function App() {
     {r.k === 'trash' && <TrashScreen kind={r.kind} nav={navFull} />}
     {r.k === 'settings' && <SettingsScreen nav={navFull} onLogout={logout} />}
     {r.k === 'pos' && <PosScreen key={r.key} k={r.key} nav={navFull} />}
-    {r.k === 'page' && <SettingsPage pageKey={r.key} nav={navFull} onLogout={logout} />}
+    {r.k === 'page' && r.key === 'staff' && api.isManager() && <StaffPage onBack={nav.back} />}
+    {r.k === 'page' && r.key !== 'staff' && <SettingsPage pageKey={r.key} nav={navFull} onLogout={logout} />}
     <ToastHost />
   </>
 }

@@ -113,7 +113,7 @@ function ProductsScreen({ nav }: { nav: Nav }) {
     <div className="scroll stack">{!list.length && <div className="empty">لا توجد منتجات</div>}
       {list.map(p => <div key={p.id} className="card" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <div className="grow"><div className="name">{p.name}</div>
-          <div className="muted small">البيع: {fmtMoney(p.sell)} {c} • الشراء: {fmtMoney(p.buy)} {c}</div>
+          <div className="muted small">البيع: {fmtMoney(p.sell)} {c}{api.can('reports') && ` • الشراء: ${fmtMoney(p.buy)} ${c}`}</div>
           <div className={'small ' + (p.qty <= 0 ? 'red' : 'green')}>الكمية: {fmtQty(p.qty)}</div>
           {p.barcode && <div className="muted small">الباركود: {p.barcode}</div>}
           {p.expiry && <div className={'small ' + (p.expiry <= soon ? 'red' : 'muted')}>الانتهاء: {p.expiry}</div>}</div>
@@ -145,7 +145,7 @@ function ProductDialog({ init, all, onClose }: { init: Prod | null; all: Prod[];
   }
   return <Dialog title={init ? 'تعديل المنتج' : 'إضافة منتج'} onClose={onClose} actions={<><button className="btn out" onClick={onClose}>إلغاء</button><button className="btn" onClick={save}>حفظ</button></>}>
     <Field label="اسم المنتج" value={name} onChange={setName} />
-    <div className="row"><div><Field label="سعر الشراء" value={buy} onChange={setBuy} inputMode="decimal" /></div><div><Field label="سعر البيع" value={sell} onChange={setSell} inputMode="decimal" /></div></div>
+    <div className="row">{api.can('reports') && <div><Field label="سعر الشراء" value={buy} onChange={setBuy} inputMode="decimal" /></div>}<div><Field label="سعر البيع" value={sell} onChange={setSell} inputMode="decimal" /></div></div>
     <Field label="الكمية" value={qty} onChange={setQty} inputMode="decimal" />
     <div className="chips">{([['½', .5], ['⅓', 1 / 3], ['¼', .25], ['¾', .75]] as const).map(([l, v]) => <button key={l} className="chip" onClick={() => addFrac(v)}>{l}</button>)}</div>
     <Field label="الباركود" value={barcode} onChange={setBarcode} inputMode="numeric" />

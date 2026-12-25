@@ -7,7 +7,7 @@ import { fillTemplate, DEF_MSG_DEBT, DEF_MSG_PAY } from './msgs'
 import { getPref } from './prefs'
 
 const ensureWritable = () => { if (!getLicense().active) throw new Error('readonly') }
-const uid = () => api.userId() ?? (() => { throw new api.AuthError('سجّل الدخول أولاً') })()
+const uid = () => api.ownerId() ?? (() => { throw new api.AuthError('سجّل الدخول أولاً') })()
 const ne = (o: Record<string, unknown>, k: string, v: string) => { if (v) o[k] = v }
 
 export async function addDebtor(name: string, phone: string, address: string, notes: string, credit: number | null, phone2 = '') {
@@ -37,7 +37,7 @@ export async function addTx(debtorId: string, type: 'DEBT' | 'PAYMENT', amount: 
   ensureWritable(); if (!(amount > 0)) throw new Error('amount'); const id = uuid(), owner = uid(), now = nowIso()
   const p: Record<string, unknown> = { id, owner_id: owner, debtor_id: debtorId, type, amount, occurred_at: now }
   ne(p, 'payment_method', method); ne(p, 'description', description); ne(p, 'notes', notes); ne(p, 'currency', currency)
-  const row: Tx = { id, debtorId, type, amount, occurredAt: now, description, notes, paymentMethod: method, invoiceNumber: '', currency, createdAt: now, updatedAt: null, deletedAt: null }
+  const row: Tx = { id, debtorId, type, amount, occurredAt: now, description, notes, paymentMethod: method, invoiceNumber: '', currency, createdBy: api.userId() ?? '', createdAt: now, updatedAt: null, deletedAt: null }
   await st.write('transactions', [row], [{ tbl: 'transactions', rowId: id, op: 'INSERT', payload: p }]); onLocalWrite(); return id
 }
 /** يضع طلب إرسال في السحابة، فيرسله هاتف المحل (الأندرويد) تلقائياً من رقم المحل */
@@ -98,7 +98,7 @@ export async function addSupplierTx(supplierId: string, type: 'SUPPLY_BILL' | 'S
   ensureWritable(); if (!(amount > 0)) throw new Error('amount'); const id = uuid(), owner = uid(), now = nowIso()
   const p: Record<string, unknown> = { id, owner_id: owner, supplier_id: supplierId, type, amount, occurred_at: now }
   ne(p, 'payment_method', method); ne(p, 'description', description); ne(p, 'notes', notes); ne(p, 'invoice_number', invoice); ne(p, 'currency', currency)
-  const row: SupplierTx = { id, supplierId, type, amount, occurredAt: now, description, notes, paymentMethod: method, invoiceNumber: invoice, currency, createdAt: now, updatedAt: null, deletedAt: null }
+  const row: SupplierTx = { id, supplierId, type, amount, occurredAt: now, description, notes, paymentMethod: method, invoiceNumber: invoice, currency, createdBy: api.userId() ?? '', createdAt: now, updatedAt: null, deletedAt: null }
   await st.write('supplier_transactions', [row], [{ tbl: 'supplier_transactions', rowId: id, op: 'INSERT', payload: p }]); onLocalWrite(); return id
 }
 export async function trashSupplierTx(id: string) {
@@ -126,7 +126,7 @@ type RecOp = { tbl: string; rowId: string; op: 'INSERT' | 'PATCH'; payload: Reco
 
 export async function addRec(kind: string, d: Record<string, any>): Promise<string> {
   ensureWritable(); const id = uuid(), owner = uid(), now = nowIso()
-  const row: Rec = { id, kind, data: d, createdAt: now, updatedAt: null, deletedAt: null }
+  const row: Rec = { id, kind, data: d, createdBy: api.userId() ?? '', createdAt: now, updatedAt: null, deletedAt: null }
   await st.write('records', [row], [{ tbl: 'records', rowId: id, op: 'INSERT', payload: { id, owner_id: owner, kind, data: d } }]); onLocalWrite(); return id
 }
 export async function updateRec(id: string, d: Record<string, any>) {
@@ -167,7 +167,7 @@ export async function finishSale(lines: CartLine[], discount: number, customerId
   const d = { total, discount, credit, customerId: customerId ?? '', customerName, items: lines.map(l => ({ pid: l.pid, name: l.name, price: l.price, qty: l.qty, cost: l.cost })) }
   const id = uuid(), owner = uid(), now = nowIso()
   const ch = stockChanges(lines, -1)
-  const row: Rec = { id, kind: 'sale', data: d, createdAt: now, updatedAt: null, deletedAt: null }
+  const row: Rec = { id, kind: 'sale', data: d, createdBy: api.userId() ?? '', createdAt: now, updatedAt: null, deletedAt: null }
   await st.writeMany({ records: [row, ...ch.rows] }, [{ tbl: 'records', rowId: id, op: 'INSERT', payload: { id, owner_id: owner, kind: 'sale', data: d } }, ...ch.ops])
   if (credit && customerId && total > 0) await addTxNotify(customerId, 'DEBT', total, '', 'فاتورة بيع', '')
   onLocalWrite(); return id
@@ -178,7 +178,7 @@ export async function finishPurchase(lines: CartLine[], supplierId: string | nul
   const d = { total, paid, supplierId: supplierId ?? '', supplierName, items: lines.map(l => ({ pid: l.pid, name: l.name, price: l.price, qty: l.qty })) }
   const id = uuid(), owner = uid(), now = nowIso()
   const ch = stockChanges(lines, 1)
-  const row: Rec = { id, kind: 'purchase', data: d, createdAt: now, updatedAt: null, deletedAt: null }
+  const row: Rec = { id, kind: 'purchase', data: d, createdBy: api.userId() ?? '', createdAt: now, updatedAt: null, deletedAt: null }
   await st.writeMany({ records: [row, ...ch.rows] }, [{ tbl: 'records', rowId: id, op: 'INSERT', payload: { id, owner_id: owner, kind: 'purchase', data: d } }, ...ch.ops])
   if (supplierId && total > 0) {
     await addSupplierTx(supplierId, 'SUPPLY_BILL', total, '', 'فاتورة شراء', '')

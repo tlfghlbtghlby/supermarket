@@ -46,6 +46,7 @@ async function runSync() {
       again = false
       const f = force; force = false
       if (f) await st.retryFailed()
+      if (api.isEmployee() && !(await api.refreshEmployee())) { sync_stopped_employee(); return }
       await push(); await pull(); await loadLicense(); await purgeOldTrash()
       const now = Date.now(); localStorage.setItem('sync_last', String(now))
       setState({ lastSyncAt: now, offline: false, error: null })
@@ -55,6 +56,11 @@ async function runSync() {
     else if (e instanceof api.AuthError || e instanceof api.ApiError) setState({ error: api.friendlyError(e) })
     else setState({ error: 'تعذرت المزامنة، ستُعاد المحاولة تلقائياً' })
   } finally { lock = false; setState({ running: false }) }
+}
+
+/** حساب الموظف أُوقف: يُغلق الجلسة ويعود لشاشة الدخول */
+function sync_stopped_employee() {
+  void api.signOut().then(() => { alert('تم إيقاف حسابك، تواصل مع صاحب المحل'); location.reload() })
 }
 
 async function push() {
@@ -78,10 +84,10 @@ const s = (o: any, k: string) => (o[k] == null ? '' : String(o[k]))
 const n = (o: any, k: string) => (o[k] == null ? null : Number(o[k]))
 const ts = (o: any, k: string) => normTs(o[k] ?? null)
 const mapDebtor = (o: any): Debtor => ({ id: o.id, name: s(o, 'name'), phone: s(o, 'phone'), phone2: s(o, 'phone2'), address: s(o, 'address'), notes: s(o, 'notes'), creditLimit: n(o, 'credit_limit'), createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
-const mapTx = (o: any): Tx => ({ id: o.id, debtorId: s(o, 'debtor_id'), type: o.type, amount: Number(o.amount ?? 0), occurredAt: ts(o, 'occurred_at') ?? nowIso(), description: s(o, 'description'), notes: s(o, 'notes'), paymentMethod: s(o, 'payment_method'), invoiceNumber: s(o, 'invoice_number'), currency: s(o, 'currency'), createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
+const mapTx = (o: any): Tx => ({ id: o.id, debtorId: s(o, 'debtor_id'), type: o.type, amount: Number(o.amount ?? 0), occurredAt: ts(o, 'occurred_at') ?? nowIso(), description: s(o, 'description'), notes: s(o, 'notes'), paymentMethod: s(o, 'payment_method'), invoiceNumber: s(o, 'invoice_number'), currency: s(o, 'currency'), createdBy: s(o, 'created_by'), createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
 const mapSupplier = (o: any): Supplier => ({ id: o.id, name: s(o, 'name'), companyName: s(o, 'company_name'), phone: s(o, 'phone'), phone2: s(o, 'phone2'), category: s(o, 'category'), notes: s(o, 'notes'), creditLimit: n(o, 'credit_limit'), createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
-const mapSTx = (o: any): SupplierTx => ({ id: o.id, supplierId: s(o, 'supplier_id'), type: o.type, amount: Number(o.amount ?? 0), occurredAt: ts(o, 'occurred_at') ?? nowIso(), description: s(o, 'description'), notes: s(o, 'notes'), paymentMethod: s(o, 'payment_method'), invoiceNumber: s(o, 'invoice_number'), currency: s(o, 'currency'), createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
-const mapRec = (o: any): Rec => ({ id: o.id, kind: s(o, 'kind'), data: (o.data && typeof o.data === 'object' ? o.data : {}) as Record<string, any>, createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
+const mapSTx = (o: any): SupplierTx => ({ id: o.id, supplierId: s(o, 'supplier_id'), type: o.type, amount: Number(o.amount ?? 0), occurredAt: ts(o, 'occurred_at') ?? nowIso(), description: s(o, 'description'), notes: s(o, 'notes'), paymentMethod: s(o, 'payment_method'), invoiceNumber: s(o, 'invoice_number'), currency: s(o, 'currency'), createdBy: s(o, 'created_by'), createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
+const mapRec = (o: any): Rec => ({ id: o.id, kind: s(o, 'kind'), createdBy: s(o, 'created_by'), data: (o.data && typeof o.data === 'object' ? o.data : {}) as Record<string, any>, createdAt: ts(o, 'created_at') ?? nowIso(), updatedAt: ts(o, 'updated_at'), deletedAt: ts(o, 'deleted_at') })
 
 async function pull() {
   await pullShop()
@@ -92,7 +98,7 @@ async function pull() {
   await pullTable('transactions', mapTx)
 }
 async function pullShop() {
-  const uid = api.userId(); if (!uid) return
+  const uid = api.ownerId(); if (!uid) return
   const r = (await api.select('shops', [['select', '*'], ['owner_id', `eq.${uid}`]]))[0]
   if (!r || data.outbox.some(o => o.tbl === 'shops')) return
   const shop: Shop = {

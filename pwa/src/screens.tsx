@@ -11,6 +11,7 @@ import { TRASH_DAYS } from './config'
 import { POS_ITEMS } from './pos'
 import { DEF_MSG_DEBT, DEF_MSG_PAY, DEF_MSG_REMIND, fillTemplate } from './msgs'
 import { loadNotes, unread, useNotes } from './notes'
+import { EmployeeLogin } from './staff'
 
 export type Route =
   | { k: 'main'; tab: number } | { k: 'debtor'; id: string } | { k: 'supplier'; id: string }
@@ -19,6 +20,12 @@ export type Nav = { push: (r: Route) => void; back: () => void; tab: (i: number)
 
 const METHODS: [string, string][] = [['CASH', 'نقدي'], ['TRANSFER', 'تحويل'], ['CARD', 'بطاقة'], ['OTHER', 'أخرى']]
 const methodLabel = (m: string) => METHODS.find(x => x[0] === m)?.[1] ?? ''
+let staffMap: Record<string, string> = {}
+let staffLoaded = false
+export function loadStaffNames() { if (staffLoaded) return; staffLoaded = true; api.staffNames().then(m => { staffMap = m; st.bump() }).catch(() => { staffLoaded = false }) }
+/** من سجّل الحركة: اسم الموظف، أو «المدير» إن سجّلها صاحب المحل */
+function whoDid(createdBy?: string) { if (!createdBy) return ''; if (createdBy === api.ownerId()) return 'المدير'; return staffMap[createdBy] ?? 'موظف' }
+const POS_PERM: Record<string, string> = { reports: 'reports', expenses: 'goods', purchases: 'goods', products: 'goods', quick: 'sale', sales: 'sale', notes: '' }
 const shopCur = () => currencyLabel(data.shop?.currency ?? '')
 async function run(f: () => Promise<unknown>, ok?: string) {
   try { await f(); if (ok) say(ok) } catch (e) { say(api.friendlyError(e)) }
@@ -26,7 +33,7 @@ async function run(f: () => Promise<unknown>, ok?: string) {
 
 // ================= الدخول =================
 export function AuthScreen({ onDone }: { onDone: () => void }) {
-  const [reg, setReg] = useState(false)
+  const [reg, setReg] = useState(false); const [emp, setEmp] = useState(false)
   const [store, setStore] = useState(''); const [owner, setOwner] = useState('')
   const [id, setId] = useState(''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('')
   const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
@@ -54,6 +61,7 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
   return <div className="auth">
     <div className="hero"><img src="/icon-192.png" alt="" /><h2>VIP Market</h2><p>سجّل ديون زبائنك بسهولة، وبياناتك محفوظة وآمنة</p></div>
     <div className="panel">
+      {emp ? <EmployeeLogin onDone={onDone} onBack={() => setEmp(false)} /> : <>
       <div className="seg"><button className={!reg ? 'on' : ''} onClick={() => { setReg(false); setErr('') }}>تسجيل الدخول</button><button className={reg ? 'on' : ''} onClick={() => { setReg(true); setErr('') }}>حساب جديد</button></div>
       {reg && <><Field label="اسم المحل" value={store} onChange={setStore} /><Field label="اسم صاحب المحل" value={owner} onChange={setOwner} /></>}
       <Field label="رقم الهاتف أو البريد الإلكتروني" value={id} onChange={setId} inputMode="email" />
@@ -62,6 +70,7 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
       <button className="chip" style={{ marginTop: 8 }} onClick={() => setShow(!show)}>{show ? 'إخفاء' : 'إظهار'} كلمة المرور</button>
       {err && <div className="err">{err}</div>}
       <button className="btn full" style={{ marginTop: 14, height: 54 }} disabled={busy} onClick={submit}>{busy ? '…' : reg ? 'إنشاء الحساب' : 'دخول'}</button>
+      <button className="btn out full" style={{ marginTop: 10 }} onClick={() => { setEmp(true); setErr('') }}>أنا موظف</button></>}
     </div>
   </div>
 }
@@ -189,9 +198,9 @@ function ListTab({ supplier, nav }: { supplier: boolean; nav: Nav }) {
       <div className="right"><b className={d.balance > 0 ? 'red' : 'green'}>{fmtMoney(d.balance)} {cur}</b>
         <ExtraBalances list={cb.filter(c => c.ownerKey === d.id)} pos="var(--red)" neg="var(--paid)" />
         {(d as DebtorRow).overLimit && <div className="small red">تجاوز الحد</div>}</div>
-      {!supplier && p.quick_pay && <button className="btn sm out" onClick={e => { e.stopPropagation(); if (lic.active) setQuick(d as DebtorRow); else say('انتهى الاشتراك، التطبيق بوضع المعاينة فقط') }}>تسديد</button>}
+      {!supplier && p.quick_pay && api.can('debt_pay') && <button className="btn sm out" onClick={e => { e.stopPropagation(); if (lic.active) setQuick(d as DebtorRow); else say('انتهى الاشتراك، التطبيق بوضع المعاينة فقط') }}>تسديد</button>}
     </div>)}
-    <button className="fab ext" onClick={() => { if (lic.active) setAdding(true); else say('انتهى الاشتراك، التطبيق بوضع المعاينة فقط') }}><Icon n="plus" />{supplier ? 'مورد جديد' : 'زبون جديد'}</button>
+    {api.can('parties') && <button className="fab ext" onClick={() => { if (lic.active) setAdding(true); else say('انتهى الاشتراك، التطبيق بوضع المعاينة فقط') }}><Icon n="plus" />{supplier ? 'مورد جديد' : 'زبون جديد'}</button>}
     {adding && <PersonDialog supplier={supplier} onClose={() => setAdding(false)} onSave={(f, lim) => { setAdding(false); run(async () => { const id = supplier ? await repo.addSupplier(f.name.trim(), f.company.trim(), f.phone.trim(), f.phone2.trim(), f.category.trim(), f.notes.trim(), lim) : await repo.addDebtor(f.name.trim(), f.phone.trim(), f.address.trim(), f.notes.trim(), lim, f.phone2.trim()); nav.push({ k: supplier ? 'supplier' : 'debtor', id }) }) }} />}
     {quick && <TxDialog title={`تسديد — ${quick.name}`} defaultNote={String(p.note_pay ?? '')} onClose={() => setQuick(null)} onSave={(a, m, ds, n, c) => { const id = quick.id; setQuick(null); run(() => repo.addTxNotify(id, 'PAYMENT', a, m, ds, n, c), 'تم حفظ التسديد') }} />}
   </div>
@@ -203,12 +212,12 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
   const pending = data.outbox.filter(o => !o.failed).length; const failed = data.outbox.filter(o => o.failed).length
   const title = ['الصفحة الرئيسية', 'الزبائن', 'الموردون'][tab]
   const notes = useNotes(); const nUnread = unread(notes)
-  useEffect(() => { void loadNotes() }, [])
+  useEffect(() => { void loadNotes(); loadStaffNames() }, [])
   return <div className="page">
     <div className="topbar"><h1>{title}</h1>
       <button className={'icon-btn' + (sy.running ? ' spin' : '')} onClick={() => kick(true)} aria-label="مزامنة الآن"><Icon n="refresh" />{pending > 0 && <span className="badge">{pending}</span>}</button>
       <button className="icon-btn" onClick={() => nav.push({ k: 'page', key: 'inbox' })} aria-label="الإشعارات"><Icon n="bell" />{nUnread > 0 && <span className="badge">{nUnread}</span>}</button>
-      <button className="icon-btn" onClick={() => nav.push({ k: 'page', key: 'plan' })} aria-label="الاشتراك"><Icon n="shield" /></button>
+      {api.isOwnerAccount() && <button className="icon-btn" onClick={() => nav.push({ k: 'page', key: 'plan' })} aria-label="الاشتراك"><Icon n="shield" /></button>}
       <button className="icon-btn" onClick={() => nav.push({ k: 'settings' })} aria-label="الإعدادات"><Icon n="settings" /></button></div>
     <div className="sub">{syncText(sy, pending)}{failed > 0 && ` • ${failed} تعذّر رفعها`}</div>
     <StatusBanner />
@@ -216,13 +225,13 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
     <button className="fab" onClick={() => setMenu(true)} aria-label="القائمة"><Icon n="menu" /></button>
     {menu && <Sheet onClose={() => setMenu(false)}><div className="stack">
       <h3>الوصول السريع</h3>
-      <div className="qgrid">{POS_ITEMS.map(([key, title, icon, isNew]) => <button key={key} className="qitem" onClick={() => { setMenu(false); nav.push({ k: 'pos', key }) }}>
+      <div className="qgrid">{POS_ITEMS.filter(([key]) => (!POS_PERM[key] || api.can(POS_PERM[key]))).map(([key, title, icon, isNew]) => <button key={key} className="qitem" onClick={() => { setMenu(false); nav.push({ k: 'pos', key }) }}>
         <Icon n={icon} size={30} /><span>{title}</span>{isNew && <small className="green">جديد</small>}</button>)}
-        <button className="qitem" onClick={() => { setMenu(false); nav.push({ k: 'txs', sup: false }) }}><Icon n="hist" size={30} /><span>التقارير القديمة</span></button></div>
+        {api.can('reports') && <button className="qitem" onClick={() => { setMenu(false); nav.push({ k: 'txs', sup: false }) }}><Icon n="hist" size={30} /><span>التقارير القديمة</span></button>}</div>
       <Nav icon="home" title="الصفحة الرئيسية" onClick={() => { setMenu(false); nav.tab(0) }} />
       <Nav icon="user" title="الزبائن" color="var(--teal)" onClick={() => { setMenu(false); nav.tab(1) }} />
       <Nav icon="truck" title="الموردون" color="var(--purple)" onClick={() => { setMenu(false); nav.tab(2) }} />
-      <Nav icon="trash" title="الحركات والمحذوفات" sub={`استرجاع ما حُذف خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => { setMenu(false); nav.push({ k: 'trash', kind: 0 }) }} />
+      {api.isManager() && <Nav icon="trash" title="الحركات والمحذوفات" sub={`استرجاع ما حُذف خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => { setMenu(false); nav.push({ k: 'trash', kind: 0 }) }} />}
       <Nav icon="refresh" title="مزامنة الآن" onClick={() => { setMenu(false); kick(true) }} />
       <Nav icon="settings" title="الإعدادات" color="var(--gray)" onClick={() => { setMenu(false); nav.push({ k: 'settings' }) }} /></div></Sheet>}
   </div>
@@ -260,8 +269,8 @@ export function PartyScreen({ id, supplier, nav }: { id: string; supplier: boole
   const guard = (f: () => void) => lic.active ? f() : say('انتهى الاشتراك، التطبيق بوضع المعاينة فقط')
   const showDel = supplier ? p.show_del_sup_tx : p.show_del_tx
   return <div className="page"><TopBar title={e.name} onBack={nav.back}>
-    <button className="icon-btn" onClick={() => guard(() => setDlg('edit'))} aria-label="تعديل"><Icon n="edit" /></button>
-    <button className="icon-btn" onClick={() => guard(() => setDlg('del'))} aria-label="حذف"><Icon n="trash" /></button></TopBar>
+    {api.can('parties') && <button className="icon-btn" onClick={() => guard(() => setDlg('edit'))} aria-label="تعديل"><Icon n="edit" /></button>}
+    {api.can(supplier ? 'del_supplier' : 'del_customer') && <button className="icon-btn" onClick={() => guard(() => setDlg('del'))} aria-label="حذف"><Icon n="trash" /></button>}</TopBar>
     <div className="scroll stack">
       <div className="card"><div className="muted small">الرصيد المستحق</div>
         <div className={'bal ' + (bal > 0 ? 'red' : 'green')}>{fmtMoney(bal)} {cur}</div>
@@ -272,16 +281,16 @@ export function PartyScreen({ id, supplier, nav }: { id: string; supplier: boole
         {supplier && e.companyName && <div className="small">الشركة: {e.companyName}</div>}
         {e.creditLimit != null && <div className={'small ' + ((row as DebtorRow)?.overLimit ? 'red' : '')}>حد الدين: {fmtMoney(e.creditLimit)} {cur}</div>}
         {e.notes && <div className="small" style={{ marginTop: 4 }}>{e.notes}</div>}</div>
-      <div className="row"><button className="btn" onClick={() => guard(() => setDlg('plus'))}>{supplier ? '+ فاتورة' : '+ دين'}</button><button className="btn" onClick={() => guard(() => setDlg('minus'))}>{supplier ? '+ تسديد' : '+ دفعة'}</button></div>
+      {api.can(supplier ? 'supplier_tx' : 'debt_pay') && <div className="row"><button className="btn" onClick={() => guard(() => setDlg('plus'))}>{supplier ? '+ فاتورة' : '+ دين'}</button><button className="btn" onClick={() => guard(() => setDlg('minus'))}>{supplier ? '+ تسديد' : '+ دفعة'}</button></div>}
       {e.phone && <button className="btn out full" onClick={() => remind(e.name, e.phone, bal)}><Icon n="send" size={18} />تذكير عبر واتساب</button>}
       <div className="h2"><span>كشف الحساب</span></div>
       {!txs.length && <div className="muted">لا توجد حركات</div>}
       {txs.map((t: any) => { const plus = supplier ? t.type === 'SUPPLY_BILL' : t.type === 'DEBT'; return <div key={t.id} className="list-item" style={{ alignItems: 'flex-start' }}>
         <div className="grow"><div className="name">{[plus ? (supplier ? 'فاتورة' : 'دين') : (supplier ? 'تسديد' : 'دفعة'), methodLabel(t.paymentMethod), t.invoiceNumber && `#${t.invoiceNumber}`, t.description].filter(Boolean).join(' • ')}</div>
-          <div className="muted small">{fmtDateTime(t.occurredAt)}</div>{t.notes && <div className="muted small">{t.notes}</div>}</div>
+          <div className="muted small">{fmtDateTime(t.occurredAt)}{whoDid(t.createdBy) && ` • ${whoDid(t.createdBy)}`}</div>{t.notes && <div className="muted small">{t.notes}</div>}</div>
         <b className={plus ? 'red' : 'green'}>{plus ? '+' : '-'}{fmtMoney(t.amount)} {t.currency || cur}</b>
         {!supplier && e.phone && <button className="icon-btn" onClick={() => sendTxMsg(e.name, e.phone, t, txs as Tx[])} aria-label="إرسال عبر واتساب"><Icon n="send" size={20} /></button>}
-        {showDel && <button className="icon-btn" onClick={() => guard(() => setDelTx(t.id))} aria-label="حذف الحركة"><Icon n="trash" size={20} /></button>}</div> })}
+        {showDel && api.can(supplier ? (plus ? 'del_supplier_debt' : 'del_payment') : (plus ? 'del_debt' : 'del_payment')) && <button className="icon-btn" onClick={() => guard(() => setDelTx(t.id))} aria-label="حذف الحركة"><Icon n="trash" size={20} /></button>}</div> })}
     </div>
     {dlg === 'edit' && <PersonDialog supplier={supplier} initial={e} onClose={() => setDlg('')} onSave={(f, lim) => { setDlg(''); run(() => supplier ? repo.updateSupplier(id, f.name.trim(), f.company.trim(), f.phone.trim(), f.phone2.trim(), f.category.trim(), f.notes.trim(), lim) : repo.updateDebtor(id, f.name.trim(), f.phone.trim(), f.address.trim(), f.notes.trim(), lim, f.phone2.trim())) }} />}
     {(dlg === 'plus' || dlg === 'minus') && <TxDialog bill={supplier && dlg === 'plus'} title={supplier ? (dlg === 'plus' ? 'فاتورة جديدة' : 'تسديد للمورد') : (dlg === 'plus' ? 'إضافة دين' : 'إضافة دفعة')}
@@ -330,8 +339,10 @@ function ToggleRow({ icon, title, sub, k, def = false }: { icon: string; title: 
 export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => void }) {
   useVersion(); const p = usePrefs(); const [open, setOpen] = useState(''); const [out, setOut] = useState(false)
   const sec = (k: string) => () => setOpen(open === k ? '' : k); const shop = data.shop
+  const owner = api.isOwnerAccount()
   return <div className="page"><TopBar title="الإعدادات" onBack={nav.back} /><div className="scroll stack">
-    <Section title="الحساب والبيانات" sub="بيانات المحل، كلمة المرور والمحذوفات" icon="user" color="var(--blue)" open={open === 'acc'} setOpen={sec('acc')}>
+    {api.isManager() && <Nav icon="users" title="الموظفون" sub="إضافة موظفين وتحديد صلاحياتهم ورموز دخولهم" color="var(--teal)" onClick={() => nav.push({ k: 'page', key: 'staff' })} />}
+    {owner && <Section title="الحساب والبيانات" sub="بيانات المحل، كلمة المرور والمحذوفات" icon="user" color="var(--blue)" open={open === 'acc'} setOpen={sec('acc')}>
       <Nav icon="edit" title="تعديل بيانات الحساب" sub="اسم المحل، صاحب المحل، الهاتف، العنوان، العملة" onClick={() => nav.push({ k: 'page', key: 'account' })} />
       <Nav icon="lock" title="تغيير كلمة المرور" sub="تحديث كلمة مرور الحساب" color="var(--orange)" onClick={() => nav.push({ k: 'page', key: 'password' })} />
       <Nav icon="down" title="النسخ الاحتياطي والاستعادة" sub="حفظ نسخة من كل بياناتك واستعادتها" color="var(--teal)" onClick={() => nav.push({ k: 'page', key: 'backup' })} />
@@ -339,7 +350,12 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
       <Nav icon="trash" title="الحركات المحذوفة" sub={`استرجاع المحذوفات خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => nav.push({ k: 'trash', kind: 0 })} />
       <Nav icon="user" title="الزبائن المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 1 })} />
       <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} />
-      <Nav icon="box" title="المنتجات والفواتير المحذوفة" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 3 })} /></Section>
+      <Nav icon="box" title="المنتجات والفواتير المحذوفة" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 3 })} /></Section>}
+    {!owner && <Section title="الحساب" sub={`أنت تعمل كموظف: ${api.empName()}`} icon="user" color="var(--blue)" open={open === 'acc'} setOpen={sec('acc')}>
+      {api.isManager() && <><Nav icon="trash" title="الحركات المحذوفة" sub={`استرجاع المحذوفات خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => nav.push({ k: 'trash', kind: 0 })} />
+      <Nav icon="user" title="الزبائن المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 1 })} />
+      <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} /></>}
+      <Nav icon="logout" title="تسجيل الخروج" color="var(--orange)" onClick={() => setOut(true)} /></Section>}
     <Section title="طريقة استخدام التطبيق" sub="خصص الإضافة والبحث وما يظهر في الصفحات" icon="settings" color="var(--purple)" open={open === 'use'} setOpen={sec('use')}>
       <ToggleRow icon="calc" title="استخدام الحاسبة عند الإضافة" sub="فتح الحاسبة تلقائياً عند إضافة المبلغ" k="calc_on_add" />
       <Nav icon="note" title="ملاحظات الحركات الافتراضية" sub="نص يظهر تلقائياً عند تسجيل كل حركة" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'notes' })} />
@@ -353,15 +369,15 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
       <ToggleRow icon="moon" title="الوضع الداكن" sub="تبديل بين المظهر الداكن والفاتح" k="dark" def />
       <ToggleRow icon="trash" title="إظهار حذف الحركات" sub="إظهار خيار حذف الحركة داخل صفحة الزبون" k="show_del_tx" />
       <ToggleRow icon="trash" title="إظهار حذف حركات المورد" sub="إظهار خيار حذف حركة المورد" k="show_del_sup_tx" /></Section>
-    <Section title="الرسائل والربط" sub="نصوص الواتساب، تقرير يومي وتنبيهات تلغرام" icon="send" color="var(--green)" open={open === 'msg'} setOpen={sec('msg')}>
+    {owner && <Section title="الرسائل والربط" sub="نصوص الواتساب، تقرير يومي وتنبيهات تلغرام" icon="send" color="var(--green)" open={open === 'msg'} setOpen={sec('msg')}>
       <Nav icon="note" title="تخصيص رسائل الواتساب" sub="نص رسالة الدين والتسديد والتذكير" color="var(--green)" onClick={() => nav.push({ k: 'page', key: 'templates' })} />
       <ToggleRow icon="eye" title="إظهار الدين السابق في الرسالة" sub="سطر الدين السابق في رسائل الدين والتسديد" k="show_prev_debt" def />
       {shop?.telegramLinked ? <Nav icon="bell" title="تقرير يومي في الساعة 9 مساءً" sub={'مربوط' + (shop.telegramOwner ? ' بحساب ' + shop.telegramOwner : '')} color="var(--blue)" onClick={() => run(() => repo.setShopFlag('enable_daily_report', 'dailyReport', !shop.dailyReport))} right={<Toggle on={shop.dailyReport} onChange={v => run(() => repo.setShopFlag('enable_daily_report', 'dailyReport', v))} />} />
-        : <div className="muted small">لربط تلغرام افتح تطبيق الأندرويد من الإعدادات ← ربط بوت التليكرام.</div>}</Section>
-    <Section title="المساعدة والحساب" sub="تثبيت التطبيق وإدارة الحساب" icon="shield" color="var(--gray)" open={open === 'help'} setOpen={sec('help')}>
+        : <div className="muted small">لربط تلغرام افتح تطبيق الأندرويد من الإعدادات ← ربط بوت التليكرام.</div>}</Section>}
+    {owner && <Section title="المساعدة والحساب" sub="تثبيت التطبيق وإدارة الحساب" icon="shield" color="var(--gray)" open={open === 'help'} setOpen={sec('help')}>
       <Nav icon="home" title="تثبيت التطبيق على الشاشة الرئيسية" sub="خطوات لآيفون وأندرويد" color="var(--teal)" onClick={() => nav.push({ k: 'page', key: 'install' })} />
       <Nav icon="trash" title="حذف الحساب" sub="حذف الحساب وكل بياناته نهائياً" color="var(--err)" onClick={() => nav.push({ k: 'page', key: 'delete_account' })} />
-      <Nav icon="logout" title="تسجيل الخروج" color="var(--orange)" onClick={() => setOut(true)} /></Section>
+      <Nav icon="logout" title="تسجيل الخروج" color="var(--orange)" onClick={() => setOut(true)} /></Section>}
     <div className="muted small" style={{ textAlign: 'center' }}>{api.userEmail().endsWith('@supermarket.app') ? '' : api.userEmail()}</div>
     {out && <Confirm title="تسجيل الخروج" text="سيُحذف ما على هذا الجهاز من بيانات، وتبقى بياناتك محفوظة في حسابك. تأكد من أن كل التغييرات رُفعت (لا يوجد شيء بانتظار الرفع)." ok="خروج" danger onClose={() => setOut(false)} onOk={onLogout} />}
   </div></div>
@@ -384,7 +400,7 @@ export function SettingsPage({ pageKey, nav, onLogout }: { pageKey: string; nav:
   const titles: Record<string, string> = { account: 'تعديل بيانات الحساب', password: 'تغيير كلمة المرور', offline: 'الاستخدام بدون إنترنت', notes: 'ملاحظات الحركات الافتراضية', hide_home: 'إخفاء أرقام الرئيسية', templates: 'تخصيص رسائل الواتساب', backup: 'النسخ الاحتياطي والاستعادة', delete_account: 'حذف الحساب', inbox: 'الإشعارات', install: 'تثبيت التطبيق', plan: 'الاشتراك والحساب' }
   const hidden = String(p.hide_home ?? '').split(',').filter(Boolean)
   return <div className="page"><TopBar title={titles[pageKey] ?? ''} onBack={nav.back} /><div className="scroll">
-    {pageKey === 'plan' && <PlanCard />}
+    {pageKey === 'plan' && api.isOwnerAccount() && <PlanCard />}
     {pageKey === 'account' && <>
       <Field label="اسم المحل" value={f.storeName} onChange={v => setF({ ...f, storeName: v })} /><Field label="اسم صاحب المحل" value={f.ownerName} onChange={v => setF({ ...f, ownerName: v })} />
       <Field label="الهاتف" value={f.phone} onChange={v => setF({ ...f, phone: v })} inputMode="tel" /><Field label="العنوان" value={f.address} onChange={v => setF({ ...f, address: v })} />

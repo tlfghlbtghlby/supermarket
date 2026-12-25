@@ -7,7 +7,7 @@ export class ApiError extends Error {
 export class AuthError extends Error {}
 export class NetError extends Error {}
 
-type Session = { access: string; refresh: string; exp: number; uid: string; email: string }
+type Session = { access: string; refresh: string; exp: number; uid: string; email: string; owner?: string; emp?: string; manager?: boolean; perms?: Record<string, boolean> }
 const SK = 'sb_session'
 let session: Session | null = (() => { try { return JSON.parse(localStorage.getItem(SK) || 'null') } catch { return null } })()
 const saveSession = (s: Session | null) => { session = s; if (s) localStorage.setItem(SK, JSON.stringify(s)); else localStorage.removeItem(SK) }
@@ -15,6 +15,13 @@ const saveSession = (s: Session | null) => { session = s; if (s) localStorage.se
 export const userId = () => session?.uid ?? null
 export const userEmail = () => session?.email ?? ''
 export const hasSession = () => !!session
+// ----- الموظف: حسابه منفصل لكن بياناته تحت حساب صاحب المحل -----
+export const isEmployee = () => !!session?.emp
+export const ownerId = () => session?.owner || session?.uid || null
+export const empName = () => session?.emp ?? ''
+export const isManager = () => !session?.emp || session?.manager === true
+export const isOwnerAccount = () => !session?.emp
+export const can = (key: string) => isManager() || session?.perms?.[key] === true
 
 async function raw(path: string, init: RequestInit & { token?: string } = {}) {
   const h: Record<string, string> = { apikey: KEY, ...(init.headers as Record<string, string> | undefined) }
@@ -29,7 +36,7 @@ function errorOf(code: number, text: string) {
   let j: Record<string, unknown> | null = null
   try { j = JSON.parse(text) } catch { /* not json */ }
   const pg = (j?.code ?? j?.error_code ?? null) as string | null
-  const msg = String(j?.message ?? j?.msg ?? j?.error_description ?? `خطأ ${code}`)
+  const msg = String(j?.message ?? j?.msg ?? j?.error_description ?? j?.error ?? `خطأ ${code}`)
   return new ApiError(code, pg, msg)
 }
 function setFrom(o: Record<string, any>) {
@@ -37,6 +44,7 @@ function setFrom(o: Record<string, any>) {
     access: o.access_token, refresh: o.refresh_token,
     exp: o.expires_at ?? Math.floor(Date.now() / 1000) + (o.expires_in ?? 3600),
     uid: o.user?.id ?? session?.uid ?? '', email: o.user?.email ?? session?.email ?? '',
+    owner: session?.owner, emp: session?.emp, manager: session?.manager, perms: session?.perms,
   })
 }
 
@@ -44,6 +52,33 @@ export async function signIn(email: string, password: string) {
   const r = await raw('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) })
   if (r.code !== 200) throw errorOf(r.code, r.text)
   setFrom(JSON.parse(r.text))
+}
+/** دخول الموظف: بالرمز الدائم أو برقم الهاتف وكلمة المرور */
+export async function employeeLogin(body: { code: string } | { phone: string; password: string }) {
+  const r = await raw('/functions/v1/employee-login', { method: 'POST', body: JSON.stringify(body) })
+  if (r.code !== 200) throw errorOf(r.code, r.text)
+  const o = JSON.parse(r.text)
+  saveSession({
+    access: o.access_token, refresh: o.refresh_token,
+    exp: o.expires_at ?? Math.floor(Date.now() / 1000) + (o.expires_in ?? 3600),
+    uid: o.user_id, email: '', owner: o.owner_id, emp: o.name || 'موظف', manager: o.manager === true, perms: o.perms ?? {},
+  })
+}
+/** يحدّث صلاحيات الموظف من الخادم، ويعيد false إن أُوقف حسابه */
+export async function refreshEmployee(): Promise<boolean> {
+  if (!session?.emp) return true
+  const rows = await select('employee_links', [['select', 'name,manager,perms,active'], ['employee_id', `eq.${session.uid}`]])
+  const o = rows[0]; if (!o) return false
+  saveSession({ ...session, emp: o.name || session.emp, manager: o.manager === true, perms: o.perms ?? {} })
+  return o.active === true
+}
+export const empAdmin = (payload: object) => fn('employee-admin', payload)
+export const listEmployees = () => rpc<any[]>('list_employees')
+export const employeeCollection = (from: string, to: string) => rpc<any[]>('employee_collection', { p_from: from, p_to: to })
+export async function staffNames(): Promise<Record<string, string>> {
+  const rows = await rpc<any[]>('shop_staff_names'); const m: Record<string, string> = {}
+  for (const r of rows ?? []) m[r.id] = r.name
+  return m
 }
 export async function signUp(email: string, password: string, storeName: string, ownerName: string) {
   const r = await raw('/auth/v1/signup', { method: 'POST', body: JSON.stringify({ email, password, data: { store_name: storeName, owner_name: ownerName } }) })
@@ -123,6 +158,12 @@ export function friendlyError(e: unknown): string {
   if (e instanceof AuthError) return e.message
   if (e instanceof ApiError) {
     const m = e.message.toLowerCase()
+    if (m === 'wrong') return 'الرمز أو بيانات الدخول غير صحيحة'
+    if (m === 'too_many' || e.http === 429) return 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة'
+    if (m === 'phone_taken') return 'رقم الهاتف مستخدم لموظف أو حساب آخر'
+    if (m === 'weak_password') return 'كلمة المرور 8 أحرف على الأقل'
+    if (m === 'forbidden') return 'ليس لديك صلاحية لهذا الإجراء'
+    if (m === 'not_found') return 'الموظف غير موجود'
     if (e.pg === 'invalid_credentials' || m.includes('invalid login')) return 'رقم الهاتف أو كلمة المرور غير صحيحة'
     if (e.pg === 'user_already_exists' || m.includes('already')) return 'هذا الرقم مسجل مسبقاً، سجّل الدخول بدلاً من ذلك'
     if (e.pg === 'weak_password' || m.includes('at least')) return 'كلمة المرور قصيرة، استخدم 6 أحرف على الأقل'
