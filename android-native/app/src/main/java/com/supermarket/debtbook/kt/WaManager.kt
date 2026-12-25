@@ -119,6 +119,21 @@ object WaManager {
         return false
     }
 
+
+    /** يجلب طلبات الإرسال التي وصلت من الموقع أو من جهاز آخر، ويضعها في طابور هذا الهاتف */
+    suspend fun pullCloud(ctx: Context) {
+        val api = (ctx.applicationContext as App).api
+        if (api.userId == null) return
+        val (rows, _) = api.select("wa_outbox", listOf("select" to "id,phone,text", "status" to "eq.pending", "order" to "created_at.asc", "limit" to "20"))
+        for (r in rows) {
+            val o = r.jsonObject
+            val id = o.s("id")
+            // نعلّمه مستلماً أولاً حتى لا يُرسل مرتين، ثم نضعه في الطابور المحلي
+            api.patch("wa_outbox", "id", id, buildJsonObject { put("status", "sent"); put("sent_at", nowIso()) })
+            enqueue(ctx, o.s("phone"), o.s("text"))
+        }
+    }
+
     fun start(ctx: Context) {
         try { ContextCompat.startForegroundService(ctx, Intent(ctx, WaService::class.java)) } catch (_: Exception) { }
     }

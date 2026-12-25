@@ -48,7 +48,8 @@ class WaService : Service() {
             if (m == null) {
                 // لا شيء للإرسال: أبقِ الاتصال حياً، وأغلق الخدمة إن طال الخمول بدون حاجة
                 if (!wa.Wa.isConnected()) try { wa.Wa.connect() } catch (_: Exception) { }
-                delay(5_000); idle++
+                try { WaManager.pullCloud(ctx) } catch (_: Exception) { }
+                delay(8_000); idle++
                 continue
             }
             idle = 0
