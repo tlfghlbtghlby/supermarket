@@ -8,10 +8,11 @@ import { usePrefs, setPref, HOME_CARDS } from './prefs'
 import { Avatar, StatTile, TxCard, Icon, Sheet, Dialog, Confirm, Field, Toggle, Nav, TopBar, say, CalcDialog } from './ui'
 import { CURRENCIES, currencyLabel, fmtDateTime, fmtMoney, normalizePhone, parseAmount, whatsappNumber, fmtDate } from './util'
 import { TRASH_DAYS } from './config'
+import { POS_ITEMS } from './pos'
 
 export type Route =
   | { k: 'main'; tab: number } | { k: 'debtor'; id: string } | { k: 'supplier'; id: string }
-  | { k: 'txs'; sup: boolean } | { k: 'trash'; kind: number } | { k: 'settings' } | { k: 'page'; key: string }
+  | { k: 'txs'; sup: boolean } | { k: 'trash'; kind: number } | { k: 'settings' } | { k: 'page'; key: string } | { k: 'pos'; key: string }
 export type Nav = { push: (r: Route) => void; back: () => void; tab: (i: number) => void }
 
 const METHODS: [string, string][] = [['CASH', 'نقدي'], ['TRANSFER', 'تحويل'], ['CARD', 'بطاقة'], ['OTHER', 'أخرى']]
@@ -209,6 +210,10 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
     <div className="scroll">{tab === 0 ? <HomeTab nav={nav} /> : <ListTab supplier={tab === 2} nav={nav} />}</div>
     <button className="fab" onClick={() => setMenu(true)} aria-label="القائمة"><Icon n="menu" /></button>
     {menu && <Sheet onClose={() => setMenu(false)}><div className="stack">
+      <h3>الوصول السريع</h3>
+      <div className="qgrid">{POS_ITEMS.map(([key, title, icon, isNew]) => <button key={key} className="qitem" onClick={() => { setMenu(false); nav.push({ k: 'pos', key }) }}>
+        <Icon n={icon} size={30} /><span>{title}</span>{isNew && <small className="green">جديد</small>}</button>)}
+        <button className="qitem" onClick={() => { setMenu(false); nav.push({ k: 'txs', sup: false }) }}><Icon n="hist" size={30} /><span>التقارير القديمة</span></button></div>
       <Nav icon="home" title="الصفحة الرئيسية" onClick={() => { setMenu(false); nav.tab(0) }} />
       <Nav icon="user" title="الزبائن" color="var(--teal)" onClick={() => { setMenu(false); nav.tab(1) }} />
       <Nav icon="truck" title="الموردون" color="var(--purple)" onClick={() => { setMenu(false); nav.tab(2) }} />
@@ -269,11 +274,17 @@ export function PartyScreen({ id, supplier, nav }: { id: string; supplier: boole
 // ================= السلة =================
 export function TrashScreen({ kind: k0, nav }: { kind: number; nav: Nav }) {
   const v = useVersion(); const [kind, setKind] = useState(k0); const cur = shopCur()
-  const titles = ['الحركات المحذوفة', 'الزبائن المحذوفون', 'الموردون المحذوفون']
+  const titles = ['الحركات المحذوفة', 'الزبائن المحذوفون', 'الموردون المحذوفون', 'المنتجات والفواتير']
   const byDel = (a: { deletedAt: string | null }, b: { deletedAt: string | null }) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '')
   const items = useMemo(() => {
     if (kind === 1) return [...data.debtors.values()].filter(d => d.deletedAt).sort(byDel).map(d => ({ id: d.id, title: d.name, sub: `حُذف ${fmtDateTime(d.deletedAt)}`, restore: () => repo.restoreDebtor(d.id) }))
     if (kind === 2) return [...data.suppliers.values()].filter(d => d.deletedAt).sort(byDel).map(d => ({ id: d.id, title: d.name, sub: `حُذف ${fmtDateTime(d.deletedAt)}`, restore: () => repo.restoreSupplier(d.id) }))
+    if (kind === 3) {
+      const nm: Record<string, string> = { product: 'منتج', sale: 'فاتورة بيع', purchase: 'فاتورة شراء', expense: 'صرفية', note: 'ملاحظة' }
+      return [...data.records.values()].filter(r => r.deletedAt && nm[r.kind]).sort(byDel).map(r => {
+        const d = r.data; const t = r.kind === 'product' ? String(d.name ?? '') : r.kind === 'note' ? String(d.title || 'ملاحظة') : r.kind === 'expense' ? `${d.title || d.category || ''} ${fmtMoney(Number(d.amount) || 0)}` : `${fmtMoney(Number(d.total) || 0)} ${cur}`
+        return { id: r.id, title: `${nm[r.kind]}: ${t}`, sub: `حُذف ${fmtDateTime(r.deletedAt)}`, restore: () => repo.restoreRec(r.id) } })
+    }
     const a = [...data.transactions.values()].filter(t => t.deletedAt && data.debtors.get(t.debtorId) && !data.debtors.get(t.debtorId)!.deletedAt).map(t => ({ at: t.deletedAt!, id: t.id, title: `${t.type === 'DEBT' ? 'دين' : 'دفعة'} ${fmtMoney(t.amount)} ${t.currency || cur} — ${data.debtors.get(t.debtorId)!.name}`, sub: `حُذفت ${fmtDateTime(t.deletedAt)}`, restore: () => repo.restoreTx(t.id) }))
     const b = [...data.supplier_transactions.values()].filter(t => t.deletedAt && data.suppliers.get(t.supplierId) && !data.suppliers.get(t.supplierId)!.deletedAt).map(t => ({ at: t.deletedAt!, id: t.id, title: `${t.type === 'SUPPLY_BILL' ? 'فاتورة' : 'تسديد'} ${fmtMoney(t.amount)} ${t.currency || cur} — ${data.suppliers.get(t.supplierId)!.name}`, sub: `حُذفت ${fmtDateTime(t.deletedAt)}`, restore: () => repo.restoreSupplierTx(t.id) }))
     return [...a, ...b].sort((x, y) => y.at.localeCompare(x.at))
@@ -305,7 +316,8 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
       <Nav icon="cloud" title="الاستخدام بدون إنترنت" sub="كيف يعمل التطبيق عند انقطاع الإنترنت" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'offline' })} />
       <Nav icon="trash" title="الحركات المحذوفة" sub={`استرجاع المحذوفات خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => nav.push({ k: 'trash', kind: 0 })} />
       <Nav icon="user" title="الزبائن المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 1 })} />
-      <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} /></Section>
+      <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} />
+      <Nav icon="box" title="المنتجات والفواتير المحذوفة" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 3 })} /></Section>
     <Section title="طريقة استخدام التطبيق" sub="خصص الإضافة والبحث وما يظهر في الصفحات" icon="settings" color="var(--purple)" open={open === 'use'} setOpen={sec('use')}>
       <ToggleRow icon="calc" title="استخدام الحاسبة عند الإضافة" sub="فتح الحاسبة تلقائياً عند إضافة المبلغ" k="calc_on_add" />
       <Nav icon="note" title="ملاحظات الحركات الافتراضية" sub="نص يظهر تلقائياً عند تسجيل كل حركة" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'notes' })} />
