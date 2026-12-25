@@ -51,7 +51,7 @@ export function App() {
     {r.k === 'trash' && <TrashScreen kind={r.kind} nav={navFull} />}
     {r.k === 'settings' && <SettingsScreen nav={navFull} onLogout={logout} />}
     {r.k === 'pos' && <PosScreen key={r.key} k={r.key} nav={navFull} />}
-    {r.k === 'page' && <SettingsPage pageKey={r.key} nav={navFull} />}
+    {r.k === 'page' && <SettingsPage pageKey={r.key} nav={navFull} onLogout={logout} />}
     <ToastHost />
   </>
 }

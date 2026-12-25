@@ -162,3 +162,78 @@ export async function finishPurchase(lines: CartLine[], supplierId: string | nul
   }
   onLocalWrite(); return id
 }
+
+export async function setWhatsappTemplate(msg: string) {
+  ensureWritable(); const cur = data.shop; if (!cur) return
+  await st.putShop({ ...cur, whatsappMessage: msg })
+  await st.write('debtors', [], [{ tbl: 'shops', rowId: cur.ownerId, op: 'PATCH', payload: { whatsapp_message: msg } }]); onLocalWrite()
+}
+export async function deleteAccount(password: string) {
+  await api.verifyPassword(password)
+  const r = await api.fn('telegram', { action: 'delete_account', confirm: 'DELETE' })
+  if (r?.error) throw new Error('delete_failed')
+}
+
+// ---------- نسخة احتياطية (نفس صيغة تطبيق الهاتف) ----------
+export function exportBackup(): string {
+  const a = <T,>(m: Map<string, T>) => [...m.values()]
+  return JSON.stringify({
+    app: 'debtbook', version: 1, owner: api.userId() ?? '', exportedAt: nowIso(),
+    customers: a(data.debtors).map(d => ({ id: d.id, name: d.name, phone: d.phone, phone2: d.phone2, address: d.address, notes: d.notes, creditLimit: d.creditLimit, deleted: !!d.deletedAt })),
+    customerTransactions: a(data.transactions).map(t => ({ id: t.id, customerId: t.debtorId, type: t.type, amount: t.amount, date: t.occurredAt, description: t.description, notes: t.notes, method: t.paymentMethod, deleted: !!t.deletedAt })),
+    suppliers: a(data.suppliers).map(d => ({ id: d.id, name: d.name, company: d.companyName, phone: d.phone, phone2: d.phone2, category: d.category, notes: d.notes, creditLimit: d.creditLimit, deleted: !!d.deletedAt })),
+    supplierTransactions: a(data.supplier_transactions).map(t => ({ id: t.id, supplierId: t.supplierId, type: t.type, amount: t.amount, date: t.occurredAt, description: t.description, notes: t.notes, method: t.paymentMethod, deleted: !!t.deletedAt })),
+    records: a(data.records).map(r => ({ id: r.id, kind: r.kind, data: r.data, createdAt: r.createdAt, deleted: !!r.deletedAt })),
+  })
+}
+/** يعيد عدد العناصر المضافة. الموجود أو المحذوف في الملف يُتجاهل */
+export async function importBackup(text: string): Promise<number> {
+  ensureWritable()
+  let root: any; try { root = JSON.parse(text) } catch { throw new Error('الملف غير صالح') }
+  if (root?.app !== 'debtbook') throw new Error('هذا الملف ليس نسخة احتياطية من التطبيق')
+  const owner = uid(), same = root.owner === owner, map = new Map<string, string>()
+  const nid = (o: string) => (same ? o : map.get(o) ?? (map.set(o, uuid()), map.get(o)!))
+  const arr = (k: string): any[] => (Array.isArray(root[k]) ? root[k] : [])
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const puts: { debtors: Debtor[]; transactions: Tx[]; suppliers: Supplier[]; supplier_transactions: SupplierTx[]; records: Rec[] } = { debtors: [], transactions: [], suppliers: [], supplier_transactions: [], records: [] }
+  const ops: { tbl: string; rowId: string; op: 'INSERT'; payload: Record<string, unknown> }[] = []
+  const now = nowIso(); const credit = (v: any) => (typeof v === 'number' ? v : null)
+  const debtorIds = new Set(data.debtors.keys()), supIds = new Set(data.suppliers.keys())
+  for (const o of arr('customers')) {
+    if (o.deleted) continue; const id = nid(str(o.id)); if (!id || debtorIds.has(id)) continue; debtorIds.add(id)
+    const p: Record<string, unknown> = { id, owner_id: owner, name: str(o.name) }
+    for (const [k, v] of [['phone', o.phone], ['phone2', o.phone2], ['address', o.address], ['notes', o.notes]] as const) if (str(v)) p[k] = str(v)
+    if (credit(o.creditLimit) != null) p.credit_limit = o.creditLimit
+    puts.debtors.push({ id, name: str(o.name), phone: str(o.phone), phone2: str(o.phone2), address: str(o.address), notes: str(o.notes), creditLimit: credit(o.creditLimit), createdAt: now, updatedAt: null, deletedAt: null })
+    ops.push({ tbl: 'debtors', rowId: id, op: 'INSERT', payload: p })
+  }
+  for (const o of arr('customerTransactions')) {
+    if (o.deleted) continue; const id = nid(str(o.id)), did = nid(str(o.customerId)); if (!debtorIds.has(did) || typeof o.amount !== 'number' || data.transactions.has(id)) continue
+    const date = str(o.date) || now; const p: Record<string, unknown> = { id, owner_id: owner, debtor_id: did, type: str(o.type), amount: o.amount, occurred_at: date }
+    for (const [k, v] of [['payment_method', o.method], ['description', o.description], ['notes', o.notes]] as const) if (str(v)) p[k] = str(v)
+    puts.transactions.push({ id, debtorId: did, type: str(o.type) as Tx['type'], amount: o.amount, occurredAt: date, description: str(o.description), notes: str(o.notes), paymentMethod: str(o.method), invoiceNumber: '', currency: '', createdAt: now, updatedAt: null, deletedAt: null })
+    ops.push({ tbl: 'transactions', rowId: id, op: 'INSERT', payload: p })
+  }
+  for (const o of arr('suppliers')) {
+    if (o.deleted) continue; const id = nid(str(o.id)); if (!id || supIds.has(id)) continue; supIds.add(id)
+    const p: Record<string, unknown> = { id, owner_id: owner, name: str(o.name) }
+    for (const [k, v] of [['company_name', o.company], ['phone', o.phone], ['phone2', o.phone2], ['category', o.category], ['notes', o.notes]] as const) if (str(v)) p[k] = str(v)
+    if (credit(o.creditLimit) != null) p.credit_limit = o.creditLimit
+    puts.suppliers.push({ id, name: str(o.name), companyName: str(o.company), phone: str(o.phone), phone2: str(o.phone2), category: str(o.category), notes: str(o.notes), creditLimit: credit(o.creditLimit), createdAt: now, updatedAt: null, deletedAt: null })
+    ops.push({ tbl: 'suppliers', rowId: id, op: 'INSERT', payload: p })
+  }
+  for (const o of arr('supplierTransactions')) {
+    if (o.deleted) continue; const id = nid(str(o.id)), sid = nid(str(o.supplierId)); if (!supIds.has(sid) || typeof o.amount !== 'number' || data.supplier_transactions.has(id)) continue
+    const date = str(o.date) || now; const p: Record<string, unknown> = { id, owner_id: owner, supplier_id: sid, type: str(o.type), amount: o.amount, occurred_at: date }
+    for (const [k, v] of [['payment_method', o.method], ['description', o.description], ['notes', o.notes]] as const) if (str(v)) p[k] = str(v)
+    puts.supplier_transactions.push({ id, supplierId: sid, type: str(o.type) as SupplierTx['type'], amount: o.amount, occurredAt: date, description: str(o.description), notes: str(o.notes), paymentMethod: str(o.method), invoiceNumber: '', currency: '', createdAt: now, updatedAt: null, deletedAt: null })
+    ops.push({ tbl: 'supplier_transactions', rowId: id, op: 'INSERT', payload: p })
+  }
+  for (const o of arr('records')) {
+    if (o.deleted || !str(o.kind) || typeof o.data !== 'object' || !o.data) continue; const id = nid(str(o.id)); if (!id || data.records.has(id)) continue
+    puts.records.push({ id, kind: str(o.kind), data: o.data, createdAt: str(o.createdAt) || now, updatedAt: null, deletedAt: null })
+    ops.push({ tbl: 'records', rowId: id, op: 'INSERT', payload: { id, owner_id: owner, kind: str(o.kind), data: o.data } })
+  }
+  if (!ops.length) return 0
+  await st.writeMany(puts, ops); onLocalWrite(); return ops.length
+}

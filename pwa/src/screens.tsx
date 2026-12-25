@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import * as api from './api'
 import * as repo from './repo'
 import * as st from './store'
-import { data, useVersion, debtorRows, supplierRows, curBalances, recentDebtorTx, recentSupplierTx, todayCount, DebtorRow, SupplierRow, CurBal, Debtor, Supplier } from './store'
+import { data, useVersion, debtorRows, supplierRows, curBalances, recentDebtorTx, recentSupplierTx, todayCount, DebtorRow, SupplierRow, CurBal, Debtor, Supplier, Tx } from './store'
 import { useSync, useLicense, kick, syncText } from './sync'
-import { usePrefs, setPref, HOME_CARDS } from './prefs'
+import { usePrefs, setPref, getPref, HOME_CARDS } from './prefs'
 import { Avatar, StatTile, TxCard, Icon, Sheet, Dialog, Confirm, Field, Toggle, Nav, TopBar, say, CalcDialog } from './ui'
 import { CURRENCIES, currencyLabel, fmtDateTime, fmtMoney, normalizePhone, parseAmount, whatsappNumber, fmtDate } from './util'
 import { TRASH_DAYS } from './config'
 import { POS_ITEMS } from './pos'
+import { DEF_MSG_DEBT, DEF_MSG_PAY, DEF_MSG_REMIND, fillTemplate } from './msgs'
+import { loadNotes, unread, useNotes } from './notes'
 
 export type Route =
   | { k: 'main'; tab: number } | { k: 'debtor'; id: string } | { k: 'supplier'; id: string }
@@ -200,9 +202,12 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
   const sy = useSync(); useVersion(); const [menu, setMenu] = useState(false)
   const pending = data.outbox.filter(o => !o.failed).length; const failed = data.outbox.filter(o => o.failed).length
   const title = ['الصفحة الرئيسية', 'الزبائن', 'الموردون'][tab]
+  const notes = useNotes(); const nUnread = unread(notes)
+  useEffect(() => { void loadNotes() }, [])
   return <div className="page">
     <div className="topbar"><h1>{title}</h1>
       <button className={'icon-btn' + (sy.running ? ' spin' : '')} onClick={() => kick(true)} aria-label="مزامنة الآن"><Icon n="refresh" />{pending > 0 && <span className="badge">{pending}</span>}</button>
+      <button className="icon-btn" onClick={() => nav.push({ k: 'page', key: 'inbox' })} aria-label="الإشعارات"><Icon n="bell" />{nUnread > 0 && <span className="badge">{nUnread}</span>}</button>
       <button className="icon-btn" onClick={() => nav.push({ k: 'page', key: 'plan' })} aria-label="الاشتراك"><Icon n="shield" /></button>
       <button className="icon-btn" onClick={() => nav.push({ k: 'settings' })} aria-label="الإعدادات"><Icon n="settings" /></button></div>
     <div className="sub">{syncText(sy, pending)}{failed > 0 && ` • ${failed} تعذّر رفعها`}</div>
@@ -225,7 +230,16 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
 
 // ================= صفحة الزبون / المورد =================
 function remind(name: string, phone: string, balance: number) {
-  const s = data.shop; const msg = `السلام عليكم ${name}، نذكّرك برصيدك المستحق في ${s?.storeName || 'المحل'}: ${fmtMoney(balance)} ${shopCur()}. شكراً لك.`
+  const s = data.shop; const msg = fillTemplate(s?.whatsappMessage?.trim() || DEF_MSG_REMIND, name, s?.storeName || 'المحل', 0, shopCur(), balance, null, false)
+  window.open(`https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(msg)}`, '_blank')
+}
+function sendTxMsg(name: string, phone: string, t: Tx, all: Tx[]) {
+  const s = data.shop; const p = getPref('', '') as string; void p
+  const same = all.filter(x => x.currency === t.currency)
+  const after = same.filter(x => x.occurredAt <= t.occurredAt).reduce((a, x) => a + (x.type === 'DEBT' ? x.amount : -x.amount), 0)
+  const before = after - (t.type === 'DEBT' ? t.amount : -t.amount)
+  const tpl = String(getPref(t.type === 'DEBT' ? 'msg_debt' : 'msg_pay', '')).trim() || (t.type === 'DEBT' ? DEF_MSG_DEBT : DEF_MSG_PAY)
+  const msg = fillTemplate(tpl, name, s?.storeName || 'المحل', t.amount, t.currency || shopCur(), after, before, getPref('show_prev_debt', true))
   window.open(`https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(msg)}`, '_blank')
 }
 export function PartyScreen({ id, supplier, nav }: { id: string; supplier: boolean; nav: Nav }) {
@@ -260,6 +274,7 @@ export function PartyScreen({ id, supplier, nav }: { id: string; supplier: boole
         <div className="grow"><div className="name">{[plus ? (supplier ? 'فاتورة' : 'دين') : (supplier ? 'تسديد' : 'دفعة'), methodLabel(t.paymentMethod), t.invoiceNumber && `#${t.invoiceNumber}`, t.description].filter(Boolean).join(' • ')}</div>
           <div className="muted small">{fmtDateTime(t.occurredAt)}</div>{t.notes && <div className="muted small">{t.notes}</div>}</div>
         <b className={plus ? 'red' : 'green'}>{plus ? '+' : '-'}{fmtMoney(t.amount)} {t.currency || cur}</b>
+        {!supplier && e.phone && <button className="icon-btn" onClick={() => sendTxMsg(e.name, e.phone, t, txs as Tx[])} aria-label="إرسال عبر واتساب"><Icon n="send" size={20} /></button>}
         {showDel && <button className="icon-btn" onClick={() => guard(() => setDelTx(t.id))} aria-label="حذف الحركة"><Icon n="trash" size={20} /></button>}</div> })}
     </div>
     {dlg === 'edit' && <PersonDialog supplier={supplier} initial={e} onClose={() => setDlg('')} onSave={(f, lim) => { setDlg(''); run(() => supplier ? repo.updateSupplier(id, f.name.trim(), f.company.trim(), f.phone.trim(), f.phone2.trim(), f.category.trim(), f.notes.trim(), lim) : repo.updateDebtor(id, f.name.trim(), f.phone.trim(), f.address.trim(), f.notes.trim(), lim, f.phone2.trim())) }} />}
@@ -313,6 +328,7 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
     <Section title="الحساب والبيانات" sub="بيانات المحل، كلمة المرور والمحذوفات" icon="user" color="var(--blue)" open={open === 'acc'} setOpen={sec('acc')}>
       <Nav icon="edit" title="تعديل بيانات الحساب" sub="اسم المحل، صاحب المحل، الهاتف، العنوان، العملة" onClick={() => nav.push({ k: 'page', key: 'account' })} />
       <Nav icon="lock" title="تغيير كلمة المرور" sub="تحديث كلمة مرور الحساب" color="var(--orange)" onClick={() => nav.push({ k: 'page', key: 'password' })} />
+      <Nav icon="down" title="النسخ الاحتياطي والاستعادة" sub="حفظ نسخة من كل بياناتك واستعادتها" color="var(--teal)" onClick={() => nav.push({ k: 'page', key: 'backup' })} />
       <Nav icon="cloud" title="الاستخدام بدون إنترنت" sub="كيف يعمل التطبيق عند انقطاع الإنترنت" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'offline' })} />
       <Nav icon="trash" title="الحركات المحذوفة" sub={`استرجاع المحذوفات خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => nav.push({ k: 'trash', kind: 0 })} />
       <Nav icon="user" title="الزبائن المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 1 })} />
@@ -330,11 +346,14 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
       <ToggleRow icon="moon" title="الوضع الداكن" sub="تبديل بين المظهر الداكن والفاتح" k="dark" def />
       <ToggleRow icon="trash" title="إظهار حذف الحركات" sub="إظهار خيار حذف الحركة داخل صفحة الزبون" k="show_del_tx" />
       <ToggleRow icon="trash" title="إظهار حذف حركات المورد" sub="إظهار خيار حذف حركة المورد" k="show_del_sup_tx" /></Section>
-    <Section title="الرسائل والربط" sub="تقرير يومي وتنبيهات تلغرام" icon="send" color="var(--green)" open={open === 'msg'} setOpen={sec('msg')}>
+    <Section title="الرسائل والربط" sub="نصوص الواتساب، تقرير يومي وتنبيهات تلغرام" icon="send" color="var(--green)" open={open === 'msg'} setOpen={sec('msg')}>
+      <Nav icon="note" title="تخصيص رسائل الواتساب" sub="نص رسالة الدين والتسديد والتذكير" color="var(--green)" onClick={() => nav.push({ k: 'page', key: 'templates' })} />
+      <ToggleRow icon="eye" title="إظهار الدين السابق في الرسالة" sub="سطر الدين السابق في رسائل الدين والتسديد" k="show_prev_debt" def />
       {shop?.telegramLinked ? <Nav icon="bell" title="تقرير يومي في الساعة 9 مساءً" sub={'مربوط' + (shop.telegramOwner ? ' بحساب ' + shop.telegramOwner : '')} color="var(--blue)" onClick={() => run(() => repo.setShopFlag('enable_daily_report', 'dailyReport', !shop.dailyReport))} right={<Toggle on={shop.dailyReport} onChange={v => run(() => repo.setShopFlag('enable_daily_report', 'dailyReport', v))} />} />
         : <div className="muted small">لربط تلغرام افتح تطبيق الأندرويد من الإعدادات ← ربط بوت التليكرام.</div>}</Section>
     <Section title="المساعدة والحساب" sub="تثبيت التطبيق وإدارة الحساب" icon="shield" color="var(--gray)" open={open === 'help'} setOpen={sec('help')}>
       <Nav icon="home" title="تثبيت التطبيق على الشاشة الرئيسية" sub="خطوات لآيفون وأندرويد" color="var(--teal)" onClick={() => nav.push({ k: 'page', key: 'install' })} />
+      <Nav icon="trash" title="حذف الحساب" sub="حذف الحساب وكل بياناته نهائياً" color="var(--err)" onClick={() => nav.push({ k: 'page', key: 'delete_account' })} />
       <Nav icon="logout" title="تسجيل الخروج" color="var(--orange)" onClick={() => setOut(true)} /></Section>
     <div className="muted small" style={{ textAlign: 'center' }}>{api.userEmail().endsWith('@supermarket.app') ? '' : api.userEmail()}</div>
     {out && <Confirm title="تسجيل الخروج" text="سيُحذف ما على هذا الجهاز من بيانات، وتبقى بياناتك محفوظة في حسابك. تأكد من أن كل التغييرات رُفعت (لا يوجد شيء بانتظار الرفع)." ok="خروج" danger onClose={() => setOut(false)} onOk={onLogout} />}
@@ -350,12 +369,12 @@ export function PlanCard() {
     {shop?.shopCode && <div className="muted small">رمز المحل: <b dir="ltr">{shop.shopCode}</b></div>}</div>
 }
 
-export function SettingsPage({ pageKey, nav }: { pageKey: string; nav: Nav }) {
+export function SettingsPage({ pageKey, nav, onLogout }: { pageKey: string; nav: Nav; onLogout: () => void }) {
   useVersion(); const p = usePrefs(); const shop = data.shop
   const [f, setF] = useState({ storeName: shop?.storeName ?? '', ownerName: shop?.ownerName ?? '', phone: shop?.phone ?? '', address: shop?.address ?? '', currency: shop?.currency ?? 'دينار عراقي' })
   const [pw, setPw] = useState({ a: '', b: '', c: '' }); const [err, setErr] = useState('')
   const [nt, setNt] = useState({ note_debt: String(p.note_debt ?? ''), note_pay: String(p.note_pay ?? ''), note_sup_bill: String(p.note_sup_bill ?? ''), note_sup_pay: String(p.note_sup_pay ?? '') })
-  const titles: Record<string, string> = { account: 'تعديل بيانات الحساب', password: 'تغيير كلمة المرور', offline: 'الاستخدام بدون إنترنت', notes: 'ملاحظات الحركات الافتراضية', hide_home: 'إخفاء أرقام الرئيسية', install: 'تثبيت التطبيق', plan: 'الاشتراك والحساب' }
+  const titles: Record<string, string> = { account: 'تعديل بيانات الحساب', password: 'تغيير كلمة المرور', offline: 'الاستخدام بدون إنترنت', notes: 'ملاحظات الحركات الافتراضية', hide_home: 'إخفاء أرقام الرئيسية', templates: 'تخصيص رسائل الواتساب', backup: 'النسخ الاحتياطي والاستعادة', delete_account: 'حذف الحساب', inbox: 'الإشعارات', install: 'تثبيت التطبيق', plan: 'الاشتراك والحساب' }
   const hidden = String(p.hide_home ?? '').split(',').filter(Boolean)
   return <div className="page"><TopBar title={titles[pageKey] ?? ''} onBack={nav.back} /><div className="scroll">
     {pageKey === 'plan' && <PlanCard />}
@@ -371,8 +390,54 @@ export function SettingsPage({ pageKey, nav }: { pageKey: string; nav: Nav }) {
     {pageKey === 'offline' && <div className="card stack"><div>يعمل التطبيق دون إنترنت: تُحفظ كل حركة في ذاكرة جهازك فوراً، وتُرفع تلقائياً عند عودة الإنترنت.</div><div className="muted">تظهر في أعلى الصفحة حالة المزامنة وعدد الحركات المنتظرة للرفع. لا تمسح بيانات المتصفح قبل أن تُرفع كل الحركات.</div></div>}
     {pageKey === 'notes' && <>{([['note_debt', 'ملاحظة الدين'], ['note_pay', 'ملاحظة الدفعة'], ['note_sup_bill', 'ملاحظة فاتورة المورد'], ['note_sup_pay', 'ملاحظة تسديد المورد']] as const).map(([k, l]) => <Field key={k} label={l} value={nt[k]} onChange={v => { setNt({ ...nt, [k]: v }); setPref(k, v) }} />)}</>}
     {pageKey === 'hide_home' && <div className="stack">{HOME_CARDS.map(([k, l]) => <Nav key={k} icon="eye" title={l} color="var(--purple)" right={<Toggle on={hidden.includes(k)} onChange={v => setPref('hide_home', (v ? [...hidden, k] : hidden.filter(x => x !== k)).join(','))} />} onClick={() => setPref('hide_home', (hidden.includes(k) ? hidden.filter(x => x !== k) : [...hidden, k]).join(','))} />)}</div>}
+    {pageKey === 'inbox' && <Inbox />}
+    {pageKey === 'templates' && <Templates />}
+    {pageKey === 'backup' && <BackupPage />}
+    {pageKey === 'delete_account' && <DeleteAccount onLogout={onLogout} />}
     {pageKey === 'install' && <div className="stack">
       <div className="install"><b>آيفون (سفاري):</b><br />1. افتح الرابط في سفاري.<br />2. اضغط زر المشاركة (مربع وسهم للأعلى).<br />3. اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة».<br />يعمل التطبيق بعدها بملء الشاشة وبتخزين خاص به على جهازك.</div>
       <div className="install"><b>أندرويد (كروم):</b><br />اضغط قائمة المتصفح ⋮ ثم «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</div></div>}
   </div></div>
+}
+
+// ================= صفحات إضافية =================
+function Inbox() {
+  const list = useNotes()
+  useEffect(() => { void loadNotes().then(() => { const m = [...list].map(n => n.at).sort().pop(); if (m) setPref('notes_seen', m) }) }, [])
+  useEffect(() => { const m = list.map(n => n.at).sort().pop(); if (m) setPref('notes_seen', m) }, [list])
+  return <div className="stack">{!list.length && <Empty t="لا توجد إشعارات" />}
+    {list.map(n => <div key={n.id} className="card"><b>{n.title}</b><div style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{n.body}</div><div className="muted small" style={{ marginTop: 6 }}>{fmtDateTime(n.at)}</div></div>)}</div>
+}
+function Templates() {
+  const shop = data.shop
+  const [debt, setDebt] = useState(String(getPref('msg_debt', '')) || DEF_MSG_DEBT)
+  const [pay, setPay] = useState(String(getPref('msg_pay', '')) || DEF_MSG_PAY)
+  const [rem, setRem] = useState(shop?.whatsappMessage?.trim() || DEF_MSG_REMIND)
+  return <div className="stack"><div className="muted small">يمكنك استخدام: {'{NAME}'} اسم الزبون، {'{STORE}'} اسم المحل، {'{AMOUNT}'} المبلغ، {'{CURRENCY}'} العملة، {'{BALANCE}'} الرصيد، {'{PREVIOUS}'} الدين السابق، {'{DATE}'} التاريخ</div>
+    <Field label="رسالة تسجيل دين" value={debt} onChange={setDebt} multiline /><Field label="رسالة تسجيل تسديد" value={pay} onChange={setPay} multiline /><Field label="رسالة التذكير" value={rem} onChange={setRem} multiline />
+    <button className="btn full" onClick={() => run(async () => { setPref('msg_debt', debt.trim()); setPref('msg_pay', pay.trim()); await repo.setWhatsappTemplate(rem.trim()) }, 'تم الحفظ')}>حفظ</button>
+    <button className="btn out full" onClick={() => { setDebt(DEF_MSG_DEBT); setPay(DEF_MSG_PAY); setRem(DEF_MSG_REMIND) }}>استعادة النصوص الافتراضية</button></div>
+}
+function BackupPage() {
+  function save() {
+    const blob = new Blob([repo.exportBackup()], { type: 'application/json' }); const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob); a.download = `debtbook-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); say('تم حفظ النسخة الاحتياطية')
+  }
+  async function load(f?: File | null) {
+    if (!f) return
+    try { const n = await repo.importBackup(await f.text()); say(n === 0 ? 'لا توجد عناصر جديدة للاستعادة' : `تمت استعادة ${n} عنصراً`) } catch (e) { say(e instanceof Error && !(e instanceof api.ApiError) && e.message.length < 60 && /[\u0600-\u06FF]/.test(e.message) ? e.message : api.friendlyError(e)) }
+  }
+  return <div className="stack"><div className="muted">بياناتك محفوظة تلقائياً وآمنة على حسابك. يمكنك أيضاً حفظ نسخة كاملة كملف على جهازك.</div>
+    <button className="btn full" onClick={save}>حفظ نسخة احتياطية</button>
+    <label className="btn out full" style={{ cursor: 'pointer' }}>استعادة من ملف<input type="file" accept=".json,application/json" hidden onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label>
+    <div className="muted small">الاستعادة تضيف العناصر غير الموجودة فقط ولا تحذف شيئاً. والدخول من أي جهاز يسترجع كل بياناتك تلقائياً.</div></div>
+}
+function DeleteAccount({ onLogout }: { onLogout: () => void }) {
+  const [pw, setPw] = useState(''); const [busy, setBusy] = useState(false); const [ask, setAsk] = useState(false)
+  return <div className="stack"><div className="red">سيُحذف حسابك وكل زبائنك وموردينك وحركاتك نهائياً من كل الأجهزة ولا يمكن التراجع. احفظ نسخة احتياطية أولاً إن أردت.</div>
+    <Field label="كلمة المرور للتأكيد" type="password" value={pw} onChange={setPw} />
+    <button className="btn danger full" disabled={!pw || busy} onClick={() => setAsk(true)}>حذف الحساب نهائياً</button>
+    {ask && <Confirm danger title="حذف الحساب نهائياً" text="هل أنت متأكد؟ لن تستطيع استرجاع أي شيء." ok="حذف نهائياً" onClose={() => setAsk(false)} onOk={async () => {
+      setBusy(true); try { await repo.deleteAccount(pw); say('تم حذف الحساب'); onLogout() } catch (e) { say(e instanceof api.AuthError ? e.message : 'تعذر حذف الحساب، حاول لاحقاً') } finally { setBusy(false) } }} />}</div>
 }
