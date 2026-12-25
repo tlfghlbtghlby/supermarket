@@ -46,6 +46,21 @@ class Api(ctx: Context) {
     val uidFlow: StateFlow<String?> = _uid
     val userId: String? get() = _uid.value
 
+    // ----- الموظف: يعمل على بيانات محل مالكه -----
+    /** صاحب المحل الذي تُكتب باسمه البيانات: المالك نفسه، أو مالك الموظف */
+    val ownerId: String? get() = prefs.getString("owner", null) ?: _uid.value
+    val isEmployee: Boolean get() = prefs.getBoolean("emp", false)
+    val empName: String get() = prefs.getString("emp_name", "") ?: ""
+    val isManager: Boolean get() = !isEmployee || prefs.getBoolean("emp_manager", false)
+    private fun empPerms(): Set<String> = try {
+        json.parseToJsonElement(prefs.getString("emp_perms", "{}") ?: "{}").jsonObject
+            .filter { (it.value as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }.keys
+    } catch (e: Exception) { emptySet() }
+    /** هل يملك المستخدم الصلاحية؟ المالك والمدير: نعم دائماً */
+    fun can(key: String): Boolean = isManager || key in empPerms()
+    /** المالك الأصلي فقط (إعدادات الحساب والاشتراك) */
+    val isOwnerAccount: Boolean get() = !isEmployee
+
     /** فرق الساعة بين الخادم والجهاز (لمنع التلاعب بتاريخ الجهاز في الاشتراك) */
     var serverOffsetMs: Long
         get() = prefs.getLong("offset", 0L)
@@ -85,7 +100,7 @@ class Api(ctx: Context) {
         val j = try { json.parseToJsonElement(r.body).jsonObject } catch (e: Exception) { null }
         val pg = j?.sn("code")
         val msg = j?.sn("message") ?: j?.sn("msg") ?: j?.sn("error_description") ?: "خطأ ${r.code}"
-        return ApiException(r.code, pg ?: j?.sn("error_code"), msg)
+        return ApiException(r.code, pg ?: j?.sn("error_code") ?: j?.sn("error"), msg)
     }
 
     // ---------- الحساب ----------
@@ -124,6 +139,49 @@ class Api(ctx: Context) {
         if (o.s("access_token").isEmpty()) throw AuthException("تعذر إكمال إنشاء الحساب، حاول مرة أخرى")
         saveSession(o)
     }
+
+    /** دخول موظف بالرمز الدائم أو برقم الهاتف وكلمة السر؛ الخادم يرجع جلسة جاهزة */
+    suspend fun employeeLogin(code: String?, phone: String?, password: String?) {
+        val r = raw(
+            base("/functions/v1/employee-login").post(body(buildJsonObject {
+                if (!code.isNullOrBlank()) put("code", code) else { put("phone", phone ?: ""); put("password", password ?: "") }
+            })).build()
+        )
+        if (r.code != 200) throw errorOf(r)
+        val o = json.parseToJsonElement(r.body).jsonObject
+        if (o.s("access_token").isEmpty()) throw AuthException("تعذر الدخول، حاول مرة أخرى")
+        val uid = o.s("user_id")
+        prefs.edit()
+            .putString("access", o.s("access_token")).putString("refresh", o.s("refresh_token"))
+            .putLong("exp", System.currentTimeMillis() / 1000 + (o.d("expires_in")?.toLong() ?: 3600L))
+            .putString("uid", uid).putString("owner", o.s("owner_id")).putBoolean("emp", true)
+            .putString("emp_name", o.s("name")).putBoolean("emp_manager", (o["manager"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true")
+            .putString("emp_perms", (o["perms"] ?: JsonObject(emptyMap())).toString())
+            .apply()
+        _uid.value = uid
+    }
+
+    /** يحدّث صلاحيات الموظف من الخادم (قد يغيّرها المالك بعد دخوله). false = أُوقف حسابه */
+    suspend fun refreshEmployee(): Boolean {
+        val uid = userId ?: return true
+        if (!isEmployee) return true
+        val (rows, _) = select("employee_links", listOf("select" to "name,manager,perms,active", "employee_id" to "eq.$uid"))
+        val o = rows.firstOrNull()?.jsonObject ?: return false
+        val active = (o["active"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+        prefs.edit().putString("emp_name", o.s("name"))
+            .putBoolean("emp_manager", (o["manager"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true")
+            .putString("emp_perms", (o["perms"] ?: JsonObject(emptyMap())).toString()).apply()
+        return active
+    }
+
+    /** إدارة الموظفين (للمالك أو المدير) عبر وظيفة الخادم */
+    suspend fun empAdmin(payload: JsonObject): JsonObject = fn("employee-admin", payload)
+    suspend fun listEmployees(): JsonArray = json.parseToJsonElement(rpcCall("list_employees", buildJsonObject { }).body).jsonArray
+    suspend fun staffNames(): Map<String, String> =
+        json.parseToJsonElement(rpcCall("shop_staff_names", buildJsonObject { }).body).jsonArray
+            .associate { it.jsonObject.s("id") to it.jsonObject.s("name") }
+    suspend fun employeeCollection(fromIso: String, toIso: String): JsonArray =
+        json.parseToJsonElement(rpcCall("employee_collection", buildJsonObject { put("p_from", fromIso); put("p_to", toIso) }).body).jsonArray
 
     val email: String? get() = prefs.getString("email", null)
 
@@ -275,6 +333,9 @@ fun friendlyError(e: Throwable): String = when (e) {
         e.pg == "invalid_credentials" || e.message?.contains("Invalid login", true) == true -> "رقم الهاتف أو كلمة المرور غير صحيحة"
         e.pg == "user_already_exists" || e.message?.contains("already", true) == true -> "هذا الرقم مسجل مسبقاً، سجّل الدخول بدلاً من ذلك"
         e.pg == "weak_password" || e.message?.contains("at least", true) == true -> "كلمة المرور قصيرة، استخدم 6 أحرف على الأقل"
+        e.pg == "phone_taken" -> "رقم الهاتف مستخدم مسبقاً لدى موظف أو صاحب محل آخر"
+        e.pg == "wrong" -> "بيانات الدخول غير صحيحة أو الحساب موقوف"
+        e.pg == "too_many" -> "محاولات كثيرة، انتظر عشر دقائق ثم أعد المحاولة"
         e.pg == "over_request_rate_limit" || e.http == 429 -> "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة"
         e.pg == "42501" || e.http == 403 -> "لا يمكن الحفظ حالياً، تأكد أن الاشتراك فعّال"
         else -> "حدث خطأ غير متوقع، حاول مرة أخرى"

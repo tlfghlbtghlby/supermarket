@@ -3,6 +3,8 @@ package com.supermarket.debtbook.kt
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 
 const val DEF_MSG_DEBT = "السلام عليكم {NAME}، تم تسجيل دين بمبلغ {AMOUNT} {CURRENCY} في {STORE}.\n{PREVIOUS_LINE}إجمالي المستحق: {BALANCE} {CURRENCY}"
 const val DEF_MSG_PAY = "السلام عليكم {NAME}، شكراً لكم، تم استلام دفعة بمبلغ {AMOUNT} {CURRENCY} في {STORE}.\n{PREVIOUS_LINE}المتبقي عليكم: {BALANCE} {CURRENCY}"
@@ -36,6 +38,20 @@ fun sendMessage(ctx: Context, ps: PrefState, phone: String, text: String): Boole
 /** يرسل عبر واتساب الداخلي إن كان مربوطاً، وإلا يفتح واتساب (أو الرسائل) بالنص جاهزاً. يعيد queued / opened / failed */
 fun dispatchMessage(ctx: Context, ps: PrefState, phone: String, text: String): String {
     if (phone.isBlank() || whatsappNumber(phone).length < 8) return "failed"
+    // الموظف لا يرسل من جهازه: يضع طلب إرسال نصي في الطابور ويرسله هاتف صاحب المحل المربوط بواتساب
+    val app = ctx.applicationContext as? App
+    if (app != null && app.api.isEmployee) {
+        if (!ps.bool(K.WA_ENABLED, true)) return "failed"
+        val owner = app.api.ownerId ?: return "failed"
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            try {
+                app.api.insert("wa_outbox", kotlinx.serialization.json.buildJsonObject {
+                    put("owner_id", owner); put("phone", whatsappNumber(phone)); put("text", text)
+                })
+            } catch (_: Exception) { }
+        }
+        return "queued"
+    }
     if (!ps.bool(K.SMS_ENABLED) && ps.bool(K.WA_ENABLED, true) && WaManager.linked.value) { WaManager.enqueue(ctx, phone, text); return "queued" }
     return if (sendMessage(ctx, ps, phone, text)) "opened" else "failed"
 }

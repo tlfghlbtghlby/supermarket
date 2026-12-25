@@ -207,6 +207,21 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         afterAuth()
     }
 
+    /** أسماء من سجّلوا الحركات (للعرض بجانب كل حركة) */
+    val staff = MutableStateFlow<Map<String, String>>(emptyMap())
+    fun loadStaff() { viewModelScope.launch(Dispatchers.IO) { try { staff.value = api.staffNames() } catch (_: Exception) { } } }
+    fun whoDid(createdBy: String): String? = when {
+        createdBy.isBlank() -> null
+        createdBy == api.ownerId -> "المدير"
+        else -> staff.value[createdBy] ?: "موظف"
+    }
+
+    /** دخول موظف: بالرمز الدائم، أو برقم الهاتف وكلمة السر */
+    suspend fun loginEmployee(code: String?, phone: String?, pw: String?) {
+        api.employeeLogin(code, phone, pw)
+        afterAuth()
+    }
+
     suspend fun register(id: String, pw: String, store: String, owner: String) {
         api.signUp(authEmail(id), pw, store, owner)
         afterAuth()

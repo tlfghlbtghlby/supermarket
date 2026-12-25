@@ -102,9 +102,10 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
     fun page(k: String) = { push(Route.Page(k)) }
 
     SubScreen("الإعدادات", onBack) {
-        PlanCard(vm)
+        if (vm.api.isOwnerAccount) PlanCard(vm)
 
-        SettingSection("الحساب والبيانات", "الحسابات، الأجهزة، النسخ الاحتياطي والعمل دون إنترنت", Icons.Default.ManageAccounts, Blue, open == "acc", { open = sec("acc") }) {
+        if (vm.api.isManager) SettingNav(Icons.Default.Groups, "الموظفون", "إضافة موظفين وتحديد صلاحياتهم ورموز دخولهم", Teal, onClick = page("staff"))
+        if (vm.api.isOwnerAccount) SettingSection("الحساب والبيانات", "الحسابات، الأجهزة، النسخ الاحتياطي والعمل دون إنترنت", Icons.Default.ManageAccounts, Blue, open == "acc", { open = sec("acc") }) {
             SettingNav(Icons.Default.Edit, "تعديل بيانات الحساب", "اسم المحل، صاحب المحل، الهاتف، العنوان، العملة", Blue, onClick = page("account_edit"))
             SettingNav(Icons.Default.Group, "إدارة الحسابات", "الحساب الحالي والخروج منه", Blue, onClick = page("accounts"))
             SettingNav(Icons.Default.Devices, "الأجهزة المرتبطة", "الأجهزة التي تعمل بهذا الحساب", Green, onClick = page("devices"))
@@ -154,7 +155,7 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             SettingNav(Icons.Default.Image, "شعار المحل", "للـ PDF والطابعة الحرارية", Teal, onClick = page("logo"))
         }
 
-        SettingSection("الرسائل والربط", "واتساب وSMS وبوت التليكرام وقوالب الرسائل", Icons.Default.Chat, Green, open == "msg", { open = sec("msg") }) {
+        if (vm.api.isOwnerAccount) SettingSection("الرسائل والربط", "واتساب وSMS وبوت التليكرام وقوالب الرسائل", Icons.Default.Chat, Green, open == "msg", { open = sec("msg") }) {
             SettingToggle(Icons.Default.Chat, "إرسال رسالة واتساب", "إرسال رسالة للزبون عند كل حركة", ps.bool(K.WA_ENABLED, true)) { p.set(K.WA_ENABLED, it) }
             SettingNav(Icons.Default.Link, "ربط واتساب (إرسال تلقائي)", "إرسال الرسائل من رقمك بدون فتح واتساب", Green, onClick = page("wa_link"))
             SettingToggle(Icons.Default.Sms, "إرسال رسالة SMS", "عند التفعيل يتوقف واتساب التلقائي", ps.bool(K.SMS_ENABLED)) { p.set(K.SMS_ENABLED, it) }
@@ -163,7 +164,15 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             SettingNav(Icons.Default.Send, "ربط بوت التليكرام", "إشعار فوري على تلغرام بكل حركة", Blue, onClick = page("telegram"))
         }
 
-        SettingSection("المساعدة والحساب", "الدعم والتواصل وإدارة الحساب", Icons.Default.Help, Gray, open == "help", { open = sec("help") }) {
+        if (!vm.api.isOwnerAccount) SettingSection("الحساب", "أنت تعمل كموظف: ${vm.api.empName}", Icons.Default.ManageAccounts, Blue, open == "acc", { open = sec("acc") }) {
+            if (vm.api.isManager) {
+                SettingNav(Icons.Default.DeleteSweep, "الحركات المحذوفة", "استرجاع حركات الزبائن أو الموردين المحذوفة خلال آخر ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(0)) }
+                SettingNav(Icons.Default.PersonOff, "الزبائن المحذوفون", "استرجاع زبون وحركاته", Orange) { push(Route.Trash(1)) }
+                SettingNav(Icons.Default.LocalShipping, "الموردون المحذوفون", "استرجاع مورد وحركاته", Orange) { push(Route.Trash(2)) }
+            }
+            SettingNav(Icons.Default.Logout, "تسجيل الخروج", "", Orange) { dlg = "logout" }
+        }
+        if (vm.api.isOwnerAccount) SettingSection("المساعدة والحساب", "الدعم والتواصل وإدارة الحساب", Icons.Default.Help, Gray, open == "help", { open = sec("help") }) {
             SettingNav(Icons.Default.Send, "قناة التليكرام", "آخر الأخبار والتحديثات", Blue) { scope.launch { val u = vm.api.appSetting("telegram_channel"); openUrl(ctx, if (u.startsWith("https://t.me/") || u.startsWith("https://telegram.me/")) u else "https://t.me/deptstbot") } }
             SettingNav(Icons.Default.SupportAgent, "التواصل مع الدعم", "نرد عليك عبر واتساب", Green) { openUrl(ctx, "https://wa.me/$SUPPORT_WHATSAPP") }
             SettingNav(Icons.Default.Logout, "تسجيل الخروج", "", Orange) { dlg = "logout" }
@@ -227,6 +236,7 @@ fun SettingsPage(vm: AppVm, key: String, onBack: () -> Unit) {
         "printer" -> PrinterPage(vm, onBack)
         "invoice_phone" -> InvoicePhonePage(vm, onBack)
         "delete_account" -> DeleteAccountPage(vm, onBack)
+        "staff" -> StaffPage(vm, onBack)
         "logo" -> LogoPage(vm, onBack)
         "wa_link" -> WaLinkPage(vm, onBack)
         else -> SubScreen("", onBack) { Text("غير متوفرة") }

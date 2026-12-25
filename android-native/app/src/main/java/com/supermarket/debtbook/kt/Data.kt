@@ -42,6 +42,7 @@ data class TxE(
     val updatedAt: String? = null,
     val deletedAt: String? = null,
     @ColumnInfo(defaultValue = "''") val currency: String = "",
+    @ColumnInfo(defaultValue = "''") val createdBy: String = "",
 )
 
 @Entity(tableName = "suppliers")
@@ -74,6 +75,7 @@ data class SupplierTxE(
     val updatedAt: String? = null,
     val deletedAt: String? = null,
     @ColumnInfo(defaultValue = "''") val currency: String = "",
+    @ColumnInfo(defaultValue = "''") val createdBy: String = "",
 )
 
 @Entity(tableName = "records")
@@ -84,6 +86,7 @@ data class RecE(
     val createdAt: String,
     val updatedAt: String? = null,
     val deletedAt: String? = null,
+    @ColumnInfo(defaultValue = "''") val createdBy: String = "",
 )
 
 data class SupplierRow(
@@ -381,7 +384,7 @@ interface AppDao {
 
 @Database(
     entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class, SupplierE::class, SupplierTxE::class, RecE::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {

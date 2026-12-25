@@ -139,20 +139,20 @@ private fun ean13(): String {
 // ---------------- قائمة الوصول السريع ----------------
 
 @Composable
-fun QuickAccessGrid(push: (Route) -> Unit, goTab: (Int) -> Unit, close: () -> Unit) {
-    data class Item(val title: String, val icon: ImageVector, val isNew: Boolean = false, val go: () -> Unit)
+fun QuickAccessGrid(push: (Route) -> Unit, goTab: (Int) -> Unit, close: () -> Unit, can: (String) -> Boolean = { true }) {
+    data class Item(val title: String, val icon: ImageVector, val isNew: Boolean = false, val perm: String? = null, val go: () -> Unit)
     val items = listOf(
-        Item("مركز التقارير", Icons.Default.Assessment, true) { push(Route.Pos("reports")) },
-        Item("التقارير القديمة", Icons.Default.History) { push(Route.AllTx(false)) },
-        Item("الصرفيات", Icons.Default.Payments, true) { push(Route.Pos("expenses")) },
+        Item("مركز التقارير", Icons.Default.Assessment, true, "reports") { push(Route.Pos("reports")) },
+        Item("التقارير القديمة", Icons.Default.History, false, "reports") { push(Route.AllTx(false)) },
+        Item("الصرفيات", Icons.Default.Payments, true, "goods") { push(Route.Pos("expenses")) },
         Item("الملاحظات", Icons.Default.NoteAlt) { push(Route.Pos("notes")) },
-        Item("بيع سريع", Icons.Default.PointOfSale) { push(Route.Pos("quick")) },
-        Item("المشتريات", Icons.Default.ShoppingCart) { push(Route.Pos("purchases")) },
-        Item("المنتجات", Icons.Default.Inventory2) { push(Route.Pos("products")) },
-        Item("المبيعات", Icons.Default.Receipt) { push(Route.Pos("sales")) },
+        Item("بيع سريع", Icons.Default.PointOfSale, false, "sale") { push(Route.Pos("quick")) },
+        Item("المشتريات", Icons.Default.ShoppingCart, false, "goods") { push(Route.Pos("purchases")) },
+        Item("المنتجات", Icons.Default.Inventory2, false, "goods") { push(Route.Pos("products")) },
+        Item("المبيعات", Icons.Default.Receipt, false, "sale") { push(Route.Pos("sales")) },
         Item("الزبائن", Icons.Default.Person) { goTab(1) },
         Item("الموردين", Icons.Default.LocalShipping) { goTab(2) },
-    )
+    ).filter { it.perm == null || can(it.perm) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("الوصول السريع", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("${items.size} واجهات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

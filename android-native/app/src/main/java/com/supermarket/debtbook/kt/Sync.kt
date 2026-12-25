@@ -101,6 +101,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
             var ok = false
             try {
                 if (force) dao.retryFailed()
+                if (api.isEmployee && !api.refreshEmployee()) { api.signOut(); throw AuthException("تم إيقاف حسابك، تواصل مع صاحب المحل") }
                 push()
                 pull()
                 loadLicense()
@@ -183,6 +184,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                     id = it.s("id"), supplierId = it.s("supplier_id"), type = it.s("type"), amount = it.d("amount") ?: 0.0,
                     occurredAt = normTs(it.s("occurred_at")) ?: nowIso(), description = it.s("description"),
                     notes = it.s("notes"), paymentMethod = it.s("payment_method"), invoiceNumber = it.s("invoice_number"), currency = it.s("currency"),
+                    createdBy = it.s("created_by"),
                     createdAt = normTs(it.s("created_at")) ?: nowIso(),
                     updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
                 )
@@ -192,6 +194,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
             dao.putRecs(rows.filter { it.s("id") !in skip }.map {
                 RecE(
                     id = it.s("id"), kind = it.s("kind"), data = (it["data"] ?: JsonObject(emptyMap())).toString(),
+                    createdBy = it.s("created_by"),
                     createdAt = normTs(it.s("created_at")) ?: nowIso(),
                     updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
                 )
@@ -203,6 +206,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                     id = it.s("id"), debtorId = it.s("debtor_id"), type = it.s("type"), amount = it.d("amount") ?: 0.0,
                     occurredAt = normTs(it.s("occurred_at")) ?: nowIso(), description = it.s("description"),
                     notes = it.s("notes"), paymentMethod = it.s("payment_method"), invoiceNumber = it.s("invoice_number"), currency = it.s("currency"),
+                    createdBy = it.s("created_by"),
                     createdAt = normTs(it.s("created_at")) ?: nowIso(),
                     updatedAt = normTs(it.sn("updated_at")), deletedAt = normTs(it.sn("deleted_at")),
                 )
@@ -211,7 +215,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
     }
 
     private suspend fun pullShop() {
-        val uid = api.userId ?: return
+        val uid = api.ownerId ?: return
         val (rows, _) = api.select("shops", listOf("select" to "*", "owner_id" to "eq.$uid"))
         val r = rows.firstOrNull()?.jsonObject ?: return
         if (uid in dao.outboxRowIds("shops")) return

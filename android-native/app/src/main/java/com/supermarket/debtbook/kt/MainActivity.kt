@@ -220,6 +220,7 @@ fun MainShell(vm: AppVm) {
 @Composable
 fun AuthScreen(vm: AppVm) {
     var register by remember { mutableStateOf(false) }
+    var emp by remember { mutableStateOf(false) }
     var id by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
@@ -273,6 +274,7 @@ fun AuthScreen(vm: AppVm) {
             modifier = Modifier.fillMaxWidth().weight(1f, fill = true),
         ) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              if (emp) EmployeeLogin(vm) { emp = false } else {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -352,9 +354,81 @@ fun AuthScreen(vm: AppVm) {
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                TextButton(onClick = { emp = true; err = null }, modifier = Modifier.fillMaxWidth()) { Text("أنا موظف") }
+              }
             }
         }
     }
+}
+
+/** شاشة دخول الموظف: بالرمز الدائم، أو برقم الهاتف وكلمة السر */
+@Composable
+fun EmployeeLogin(vm: AppVm, onBack: () -> Unit) {
+    var byCode by remember { mutableStateOf(true) }
+    var code by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
+    var showPw by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(16.dp)
+    Text("دخول الموظف", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf(true to "بالرمز", false to "بالهاتف وكلمة المرور").forEach { (isCode, label) ->
+            val sel = byCode == isCode
+            Surface(
+                onClick = { byCode = isCode; err = null }, shape = RoundedCornerShape(11.dp),
+                color = if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    label, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium,
+                    color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+            }
+        }
+    }
+    if (byCode) {
+        OutlinedTextField(
+            code, { code = it.uppercase() }, label = { Text("رمز الموظف") }, singleLine = true, shape = shape,
+            leadingIcon = { Icon(Icons.Default.Lock, null) }, modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        OutlinedTextField(
+            phone, { phone = normalizeDigits(it) }, label = { Text("رقم الهاتف") }, singleLine = true, shape = shape,
+            leadingIcon = { Icon(Icons.Default.Person, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            pw, { pw = it }, label = { Text("كلمة المرور") }, singleLine = true, shape = shape,
+            leadingIcon = { Icon(Icons.Default.Lock, null) },
+            trailingIcon = { TextButton(onClick = { showPw = !showPw }) { Text(if (showPw) "إخفاء" else "إظهار", style = MaterialTheme.typography.labelSmall) } },
+            visualTransformation = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+    Button(
+        onClick = {
+            err = null
+            if (byCode && code.isBlank()) { err = "أدخل رمز الموظف"; return@Button }
+            if (!byCode && (phone.isBlank() || pw.isBlank())) { err = "أدخل رقم الهاتف وكلمة المرور"; return@Button }
+            busy = true
+            scope.launch {
+                try { if (byCode) vm.loginEmployee(code, null, null) else vm.loginEmployee(null, phone, pw) }
+                catch (e: Exception) { err = friendlyError(e) } finally { busy = false }
+            }
+        },
+        enabled = !busy, shape = shape, modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 4.dp),
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+        else Text("دخول", style = MaterialTheme.typography.titleMedium)
+    }
+    TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("رجوع لتسجيل دخول صاحب المحل") }
 }
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)

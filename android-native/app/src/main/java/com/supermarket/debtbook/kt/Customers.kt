@@ -335,7 +335,7 @@ fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
                             ExtraBalances(curByOwner[d.id] ?: emptyList(), DebtRed, PaidGreen)
                             if (d.overLimit) Text("تجاوز الحد", style = MaterialTheme.typography.labelSmall, color = DebtRed)
                         }
-                        if (ps.bool(K.QUICK_PAY) && d.balance > 0) {
+                        if (ps.bool(K.QUICK_PAY) && d.balance > 0 && vm.api.can("debt_pay")) {
                             OutlinedButton(onClick = { if (lic.active) quick = d else vm.say("انتهى الاشتراك، التطبيق بوضع المعاينة فقط") }, modifier = Modifier.padding(start = 8.dp), contentPadding = PaddingValues(horizontal = 10.dp)) { Text("تسديد", style = MaterialTheme.typography.labelMedium) }
                         }
                     }
@@ -343,7 +343,7 @@ fun CustomersTab(vm: AppVm, onOpen: (String) -> Unit) {
                 }
             }
         }
-        ExtendedFloatingActionButton(
+        if (vm.api.can("parties")) ExtendedFloatingActionButton(
             onClick = { if (lic.active) adding = true else vm.say("انتهى الاشتراك، التطبيق بوضع المعاينة فقط") },
             icon = { Icon(Icons.Default.Add, null) }, text = { Text("زبون جديد") },
             modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(16.dp),
@@ -410,8 +410,8 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 actions = {
                     IconButton(onClick = { pdfPicker.launch("statement-${e.name}.pdf") }) { Icon(Icons.Default.PictureAsPdf, "PDF") }
                     IconButton(onClick = { vm.run { vm.printStatement(e, txs, balance); vm.say("تمت الطباعة") } }) { Icon(Icons.Default.Print, "طباعة") }
-                    IconButton(onClick = { guard { dialog = "edit" } }) { Icon(Icons.Default.Edit, "تعديل") }
-                    IconButton(onClick = { guard { dialog = if (ps.bool(K.PW_DEL_CUSTOMER) && vm.prefs.hasPassword("customer")) "trashpw" else "trash" } }) { Icon(Icons.Default.Delete, "نقل إلى السلة") }
+                    if (vm.api.can("parties")) IconButton(onClick = { guard { dialog = "edit" } }) { Icon(Icons.Default.Edit, "تعديل") }
+                    if (vm.api.can("del_customer")) IconButton(onClick = { guard { dialog = if (ps.bool(K.PW_DEL_CUSTOMER) && vm.prefs.hasPassword("customer")) "trashpw" else "trash" } }) { Icon(Icons.Default.Delete, "نقل إلى السلة") }
                 },
             )
         },
@@ -436,8 +436,8 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { guard { dialog = "debt" } }, modifier = Modifier.weight(1f)) { Text("+ دين") }
-                    Button(onClick = { guard { dialog = "pay" } }, modifier = Modifier.weight(1f)) { Text("+ دفعة") }
+                    if (vm.api.can("debt_pay")) Button(onClick = { guard { dialog = "debt" } }, modifier = Modifier.weight(1f)) { Text("+ دين") }
+                    if (vm.api.can("debt_pay")) Button(onClick = { guard { dialog = "pay" } }, modifier = Modifier.weight(1f)) { Text("+ دفعة") }
                     OutlinedButton(
                         onClick = {
                             val tpl = shop?.whatsappMessage?.takeIf { it.isNotBlank() } ?: DEF_MSG_REMIND
@@ -461,11 +461,11 @@ fun DebtorScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                             listOf(if (isDebt) "دين" else "دفعة", methodLabel(t.paymentMethod), t.description).filter { it.isNotEmpty() }.joinToString(" • "),
                             fontWeight = FontWeight.Medium,
                         )
-                        Text(fmtDateTime(t.occurredAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(fmtDateTime(t.occurredAt) + (vm.whoDid(t.createdBy)?.let { " • $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text("${if (isDebt) "+" else "-"}${fmtMoney(t.amount)} ${txCur(t.currency, shop?.currency ?: "")}", color = if (isDebt) DebtRed else PaidGreen, fontWeight = FontWeight.Bold)
-                    if (ps.bool(K.SHOW_DEL_TX)) IconButton(onClick = { guard { delTx = t } }) { Icon(Icons.Default.Delete, "حذف") }
+                    if (ps.bool(K.SHOW_DEL_TX) && vm.api.can(if (isDebt) "del_debt" else "del_payment")) IconButton(onClick = { guard { delTx = t } }) { Icon(Icons.Default.Delete, "حذف") }
                 }
                 HorizontalDivider()
             }

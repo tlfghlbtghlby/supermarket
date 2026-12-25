@@ -132,7 +132,7 @@ fun SuppliersTab(vm: AppVm, onOpen: (String) -> Unit) {
                 }
             }
         }
-        ExtendedFloatingActionButton(
+        if (vm.api.can("parties")) ExtendedFloatingActionButton(
             onClick = { if (lic.active) adding = true else vm.say("انتهى الاشتراك، التطبيق بوضع المعاينة فقط") },
             icon = { Icon(Icons.Default.Add, null) }, text = { Text("مورد جديد") },
             modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(16.dp),
@@ -172,8 +172,8 @@ fun SupplierScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 title = { Text(e.name) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
                 actions = {
-                    IconButton(onClick = { guard { dialog = "edit" } }) { Icon(Icons.Default.Edit, "تعديل") }
-                    IconButton(onClick = { guard { dialog = if (ps.bool(K.PW_DEL_SUPPLIER) && vm.prefs.hasPassword("supplier")) "trashpw" else "trash" } }) { Icon(Icons.Default.Delete, "نقل إلى السلة") }
+                    if (vm.api.can("parties")) IconButton(onClick = { guard { dialog = "edit" } }) { Icon(Icons.Default.Edit, "تعديل") }
+                    if (vm.api.can("del_supplier")) IconButton(onClick = { guard { dialog = if (ps.bool(K.PW_DEL_SUPPLIER) && vm.prefs.hasPassword("supplier")) "trashpw" else "trash" } }) { Icon(Icons.Default.Delete, "نقل إلى السلة") }
                 },
             )
         },
@@ -199,8 +199,8 @@ fun SupplierScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { guard { dialog = "bill" } }, modifier = Modifier.weight(1f)) { Text("+ فاتورة") }
-                    Button(onClick = { guard { dialog = "pay" } }, modifier = Modifier.weight(1f)) { Text("+ تسديد") }
+                    if (vm.api.can("supplier_tx")) Button(onClick = { guard { dialog = "bill" } }, modifier = Modifier.weight(1f)) { Text("+ فاتورة") }
+                    if (vm.api.can("supplier_tx")) Button(onClick = { guard { dialog = "pay" } }, modifier = Modifier.weight(1f)) { Text("+ تسديد") }
                 }
             }
             item { Text("كشف الحساب", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp)) }
@@ -210,11 +210,11 @@ fun SupplierScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(listOf(if (bill) "فاتورة" else "تسديد", methodLabel(t.paymentMethod), t.description).filter { it.isNotEmpty() }.joinToString(" • "), fontWeight = FontWeight.Medium)
-                        Text(fmtDateTime(t.occurredAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(fmtDateTime(t.occurredAt) + (vm.whoDid(t.createdBy)?.let { " • $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text("${if (bill) "+" else "-"}${fmtMoney(t.amount)} ${txCur(t.currency, shop?.currency ?: "")}", color = if (bill) Orange else PaidGreen, fontWeight = FontWeight.Bold)
-                    if (ps.bool(K.SHOW_DEL_SUP_TX)) IconButton(onClick = { guard { delTx = t } }) { Icon(Icons.Default.Delete, "حذف") }
+                    if (ps.bool(K.SHOW_DEL_SUP_TX) && vm.api.can(if (bill) "del_supplier_debt" else "del_payment")) IconButton(onClick = { guard { delTx = t } }) { Icon(Icons.Default.Delete, "حذف") }
                 }
                 HorizontalDivider()
             }

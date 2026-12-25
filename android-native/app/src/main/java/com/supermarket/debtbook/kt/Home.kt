@@ -62,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -269,6 +270,7 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
     val spin = rememberInfiniteTransition(label = "spin").animateFloat(
         0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "rot",
     )
+    LaunchedEffect(Unit) { vm.loadStaff() }
     val title = when (tab) { 0 -> "الصفحة الرئيسية"; 1 -> "الزبائن"; else -> "الموردون" }
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -309,7 +311,7 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
     if (menu) {
         ModalBottomSheet(onDismissRequest = { menu = false }) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickAccessGrid(push, { tab = it }) { menu = false }
+                QuickAccessGrid(push, { tab = it }, { menu = false }, { vm.api.can(it) })
                 SettingNav(Icons.Default.Home, "الصفحة الرئيسية") { tab = 0; menu = false }
                 SettingNav(Icons.Default.DeleteSweep, "الحركات والمحذوفات", Orange.let { "استرجاع ما حُذف خلال ${Config.TRASH_DAYS} يوماً" }, Green) { menu = false; push(Route.Trash(0)) }
                 SettingNav(Icons.Default.Refresh, "مزامنة الآن", "") { menu = false; vm.forceSync() }

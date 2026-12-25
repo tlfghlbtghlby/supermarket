@@ -22,6 +22,14 @@ val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     }
 }
 
+val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE transactions ADD COLUMN createdBy TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE supplier_transactions ADD COLUMN createdBy TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE records ADD COLUMN createdBy TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE shop ADD COLUMN dailyReport INTEGER NOT NULL DEFAULT 1")
@@ -60,6 +68,8 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
     }
 
     private fun uid(): String = api.userId ?: throw AuthException("سجّل الدخول أولاً")
+    /** صاحب المحل: تُكتب كل البيانات باسمه حتى لو أدخلها موظف (الخادم يسجّل المنفّذ بنفسه) */
+    private fun owner(): String = api.ownerId ?: throw AuthException("سجّل الدخول أولاً")
 
     private suspend fun enqueue(tbl: String, rowId: String, op: String, payload: JsonObject) {
         dao.addOutbox(OutboxE(tbl = tbl, rowId = rowId, op = op, payload = payload.toString()))
@@ -70,7 +80,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
     suspend fun addDebtor(name: String, phone: String, address: String, notes: String, credit: Double?, phone2: String = ""): String {
         ensureWritable()
         val id = UUID.randomUUID().toString()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
             dao.putDebtor(DebtorE(id, name, phone, address, notes, credit, nowIso(), phone2 = phone2))
             enqueue("debtors", id, "INSERT", buildJsonObject {
@@ -125,10 +135,10 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         ensureWritable()
         require(amount > 0)
         val id = UUID.randomUUID().toString()
-        val owner = uid()
+        val owner = owner()
         val now = nowIso()
         db.withTransaction {
-            dao.putTx(TxE(id, debtorId, type, amount, now, description, notes, method, "", now, currency = currency))
+            dao.putTx(TxE(id, debtorId, type, amount, now, description, notes, method, "", now, currency = currency, createdBy = api.userId ?: ""))
             enqueue("transactions", id, "INSERT", buildJsonObject {
                 put("id", id); put("owner_id", owner); put("debtor_id", debtorId); put("type", type)
                 put("amount", amount); put("occurred_at", now)
@@ -143,10 +153,10 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
 
     suspend fun addRec(kind: String, data: JsonObject, id: String = UUID.randomUUID().toString()): String {
         ensureWritable()
-        val owner = uid()
+        val owner = owner()
         val now = nowIso()
         db.withTransaction {
-            dao.putRec(RecE(id, kind, data.toString(), now))
+            dao.putRec(RecE(id, kind, data.toString(), now, createdBy = api.userId ?: ""))
             enqueue("records", id, "INSERT", buildJsonObject { put("id", id); put("owner_id", owner); put("kind", kind); put("data", data) })
         }
         engine.onLocalWrite()
@@ -236,9 +246,9 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
             put("items", JsonArray(lines.map { l -> buildJsonObject { put("pid", l.pid); put("name", l.name); put("price", l.price); put("qty", l.qty); put("cost", l.cost) } }))
         }
         val id = UUID.randomUUID().toString()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
-            dao.putRec(RecE(id, "sale", data.toString(), nowIso()))
+            dao.putRec(RecE(id, "sale", data.toString(), nowIso(), createdBy = api.userId ?: ""))
             enqueue("records", id, "INSERT", buildJsonObject { put("id", id); put("owner_id", owner); put("kind", "sale"); put("data", data) })
             lines.filter { it.pid.isNotBlank() }.forEach { bumpStock(it.pid, -it.qty) }
         }
@@ -257,9 +267,9 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
             put("items", JsonArray(lines.map { l -> buildJsonObject { put("pid", l.pid); put("name", l.name); put("price", l.price); put("qty", l.qty) } }))
         }
         val id = UUID.randomUUID().toString()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
-            dao.putRec(RecE(id, "purchase", data.toString(), nowIso()))
+            dao.putRec(RecE(id, "purchase", data.toString(), nowIso(), createdBy = api.userId ?: ""))
             enqueue("records", id, "INSERT", buildJsonObject { put("id", id); put("owner_id", owner); put("kind", "purchase"); put("data", data) })
             lines.filter { it.pid.isNotBlank() }.forEach { bumpStock(it.pid, it.qty) }
         }
@@ -292,7 +302,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
 
     suspend fun setDailyReport(on: Boolean) {
         ensureWritable()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
             val cur = dao.shop() ?: return@withTransaction
             dao.putShop(cur.copy(dailyReport = on))
@@ -303,7 +313,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
 
     suspend fun setTelegramAlerts(on: Boolean) {
         ensureWritable()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
             val cur = dao.shop() ?: return@withTransaction
             dao.putShop(cur.copy(telegramAlerts = on))
@@ -323,7 +333,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
     suspend fun addSupplier(name: String, company: String, phone: String, phone2: String, category: String, notes: String, credit: Double?): String {
         ensureWritable()
         val id = UUID.randomUUID().toString()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
             dao.putSupplier(SupplierE(id, name, company, phone, phone2, category, notes, credit, nowIso()))
             enqueue("suppliers", id, "INSERT", buildJsonObject {
@@ -378,10 +388,10 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         ensureWritable()
         require(amount > 0)
         val id = UUID.randomUUID().toString()
-        val owner = uid()
+        val owner = owner()
         val now = nowIso()
         db.withTransaction {
-            dao.putSupplierTx(SupplierTxE(id, supplierId, type, amount, now, description, notes, method, invoice, now, currency = currency))
+            dao.putSupplierTx(SupplierTxE(id, supplierId, type, amount, now, description, notes, method, invoice, now, currency = currency, createdBy = api.userId ?: ""))
             enqueue("supplier_transactions", id, "INSERT", buildJsonObject {
                 put("id", id); put("owner_id", owner); put("supplier_id", supplierId); put("type", type)
                 put("amount", amount); put("occurred_at", now)
@@ -414,7 +424,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
 
     suspend fun updateShopInfo(ownerName: String, phone: String, address: String, storeName: String, currency: String) {
         ensureWritable()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
             val cur = dao.shop() ?: ShopE(ownerId = owner)
             dao.putShop(cur.copy(ownerName = ownerName, phone = phone, address = address, storeName = storeName, currency = currency))
@@ -428,7 +438,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
 
     suspend fun updateShop(storeName: String, currency: String, strict: Boolean, whatsappMessage: String) {
         ensureWritable()
-        val owner = uid()
+        val owner = owner()
         db.withTransaction {
             val cur = dao.shop() ?: ShopE(ownerId = owner)
             dao.putShop(cur.copy(storeName = storeName, currency = currency, strictCreditLimit = strict, whatsappMessage = whatsappMessage))
@@ -477,7 +487,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         ensureWritable()
         val root = Json.parseToJsonElement(text).jsonObject
         if (root.s("app") != "debtbook") throw IllegalArgumentException("هذا الملف ليس نسخة احتياطية من التطبيق")
-        val owner = uid()
+        val owner = owner()
         val sameAccount = root.s("owner") == owner
         val map = HashMap<String, String>()
         fun nid(old: String): String = if (sameAccount) old else map.getOrPut(old) { UUID.randomUUID().toString() }
@@ -551,7 +561,7 @@ class App : Application() {
         CrashLog.install(this)
         Push.ensureChannel(this)
         prefs = Prefs(this)
-        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
+        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
         engine = SyncEngine(this, api, db)
         repo = Repo(db, api, engine)
         realtime = RealtimeTrigger(api) { engine.kick() }
