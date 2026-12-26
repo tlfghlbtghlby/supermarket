@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -85,20 +86,29 @@ fun StatusBanner(vm: AppVm) {
     val lic by vm.license.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val code = vm.shop.collectAsStateWithLifecycle().value?.shopCode ?: ""
-    Column(Modifier.fillMaxWidth()) {
-        if (lic.known && !lic.active) {
-            Row(Modifier.fillMaxWidth().clickable { renewIntent(ctx, code) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, null, tint = DebtRed)
-                Text(
-                    "  انتهى الاشتراك. التطبيق بوضع المعاينة فقط، تواصل معنا للتجديد",
-                    color = DebtRed, style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else if (lic.known && (lic.daysLeft ?: 99) <= 3) {
-            Text(
-                "  تنبيه: يتبقى ${lic.daysLeft} يوم على انتهاء الاشتراك",
-                color = DebtRed, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            )
+    val emp = vm.api.isEmployee
+    val expired = lic.known && !lic.active
+    val soon = lic.known && lic.active && (lic.daysLeft ?: 99) <= 10
+    if (!expired && !soon) return
+    val color = if (expired) DebtRed else Orange
+    val text = when {
+        expired && emp -> "انتهى الاشتراك، التطبيق للتصفح فقط. أخبر صاحب المحل بالتجديد"
+        expired -> "انتهى الاشتراك. التطبيق للتصفح فقط، تواصل معنا لتجديد الاشتراك"
+        emp -> "يتبقى ${lic.daysLeft} يوم على انتهاء الاشتراك، أخبر صاحب المحل"
+        else -> "يتبقى ${lic.daysLeft} يوم على انتهاء الاشتراك، تواصل معنا للتسديد"
+    }
+    Row(
+        Modifier.fillMaxWidth().background(color.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Warning, null, tint = color)
+        Text("  $text", color = color, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        if (!emp) {
+            Button(
+                onClick = { if (!renewIntent(ctx, code)) vm.say("تعذر فتح واتساب") },
+                colors = ButtonDefaults.buttonColors(containerColor = color),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            ) { Text("تواصل معنا", style = MaterialTheme.typography.labelMedium) }
         }
     }
 }
