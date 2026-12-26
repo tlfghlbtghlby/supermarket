@@ -176,6 +176,7 @@ class Api(ctx: Context) {
 
     /** إدارة الموظفين (للمالك أو المدير) عبر وظيفة الخادم */
     suspend fun empAdmin(payload: JsonObject): JsonObject = fn("employee-admin", payload)
+    suspend fun setSuppliersEnabled(on: Boolean) { rpcCall("set_suppliers_enabled", buildJsonObject { put("p_on", on) }) }
     suspend fun listEmployees(): JsonArray = json.parseToJsonElement(rpcCall("list_employees", buildJsonObject { }).body).jsonArray
     suspend fun staffNames(): Map<String, String> =
         json.parseToJsonElement(rpcCall("shop_staff_names", buildJsonObject { }).body).jsonArray

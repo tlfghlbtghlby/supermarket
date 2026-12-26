@@ -132,6 +132,7 @@ data class ShopE(
     val currency: String = "دينار عراقي",
     val whatsappMessage: String = "",
     val strictCreditLimit: Boolean = false,
+    val suppliersEnabled: Boolean = true,
     val shopCode: String = "",
     @ColumnInfo(defaultValue = "0") val telegramLinked: Boolean = false,
     @ColumnInfo(defaultValue = "''") val telegramOwner: String = "",
@@ -384,7 +385,7 @@ interface AppDao {
 
 @Database(
     entities = [DebtorE::class, TxE::class, ShopE::class, OutboxE::class, SupplierE::class, SupplierTxE::class, RecE::class],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {

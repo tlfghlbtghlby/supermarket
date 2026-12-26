@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.*
 import java.time.ZoneId
 
 /** الصلاحيات التي يختار منها المالك لكل موظف (خيار «مدير» يفعّلها كلها). */
+val SUP_PERMS = setOf("supplier_tx", "del_supplier", "del_supplier_debt")
 val STAFF_PERMS = listOf(
     "sale" to "البيع السريع (الكاشير)",
     "debt_pay" to "تسجيل دين وتسديد دفعة للزبائن",
@@ -111,6 +113,7 @@ fun StaffPage(vm: AppVm, onBack: () -> Unit) {
 
 @Composable
 private fun AddStaffDialog(vm: AppVm, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val supOn = vm.shop.collectAsStateWithLifecycle().value?.suppliersEnabled != false
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -129,7 +132,7 @@ private fun AddStaffDialog(vm: AppVm, onDismiss: () -> Unit, onDone: (String) ->
                 OutlinedTextField(pw, { pw = it }, label = { Text("كلمة المرور (8 أحرف على الأقل)") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
                 if (vm.api.isOwnerAccount) PermRow("مدير (كل الصلاحيات)", manager) { manager = it }
-                if (!manager) STAFF_PERMS.forEach { (k, label) -> PermRow(label, k in perms) { on -> perms = if (on) perms + k else perms - k } }
+                if (!manager) STAFF_PERMS.filter { supOn || it.first !in SUP_PERMS }.forEach { (k, label) -> PermRow(label, k in perms) { on -> perms = if (on) perms + k else perms - k } }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -164,6 +167,7 @@ private fun PermRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 private fun StaffEdit(vm: AppVm, e: Emp, onBack: () -> Unit, onChanged: () -> Unit) {
+    val supOn = vm.shop.collectAsStateWithLifecycle().value?.suppliersEnabled != false
     val api = vm.api
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
@@ -217,7 +221,7 @@ private fun StaffEdit(vm: AppVm, e: Emp, onBack: () -> Unit, onChanged: () -> Un
         }
         if (!e.manager) {
             Text("الصلاحيات", fontWeight = FontWeight.Bold)
-            STAFF_PERMS.forEach { (k, label) ->
+            STAFF_PERMS.filter { supOn || it.first !in SUP_PERMS }.forEach { (k, label) ->
                 PermRow(label, k in perms) { on ->
                     if (locked) return@PermRow
                     perms = if (on) perms + k else perms - k

@@ -158,6 +158,7 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
     val supToday by vm.supTxToday.collectAsStateWithLifecycle()
     val cur = currencyLabel(shop?.currency ?: "")
     val hidden = ps.str(K.HIDE_HOME).split(",").toSet()
+    val supOn = shop?.suppliersEnabled != false
     var q by rememberSaveable { mutableStateOf("") }
     val custDebt = remember(debtors) { debtors.sumOf { if (it.balance > 0) it.balance else 0.0 } }
     val supDebt = remember(suppliers) { suppliers.sumOf { if (it.balance > 0) it.balance else 0.0 } }
@@ -170,17 +171,17 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("${debtors.size}", "الزبائن", Icons.Default.Person, "customers" in hidden, Modifier.weight(1f)) { push(Route.Main(1)) }
-                StatTile("${suppliers.size}", "الموردين", Icons.Default.Groups, "suppliers" in hidden, Modifier.weight(1f)) { push(Route.Main(2)) }
+                if (supOn) StatTile("${suppliers.size}", "الموردين", Icons.Default.Groups, "suppliers" in hidden, Modifier.weight(1f)) { push(Route.Main(2)) }
             }
         }
         item { StatTile(fmtMoney(custDebt), "ديون الزبائن", Icons.Default.Download, "cust_debt" in hidden, Modifier.fillMaxWidth()) { push(Route.Main(1)) } }
-        item { StatTile(fmtMoney(supDebt), "ديون الموردين", Icons.Default.Download, "sup_debt" in hidden, Modifier.fillMaxWidth()) { push(Route.Main(2)) } }
+        if (supOn) item { StatTile(fmtMoney(supDebt), "ديون الموردين", Icons.Default.Download, "sup_debt" in hidden, Modifier.fillMaxWidth()) { push(Route.Main(2)) } }
         if (custExtra.isNotEmpty() && "cust_debt" !in hidden) item { Text("ديون الزبائن بعملات أخرى: $custExtra", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (supExtra.isNotEmpty() && "sup_debt" !in hidden) item { Text("ديون الموردين بعملات أخرى: $supExtra", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (supOn && supExtra.isNotEmpty() && "sup_debt" !in hidden) item { Text("ديون الموردين بعملات أخرى: $supExtra", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("$custToday", "حركات الزبائن اليوم", Icons.Default.Person, "cust_today" in hidden, Modifier.weight(1f)) { push(Route.AllTx(false)) }
-                StatTile("$supToday", "حركات الموردين اليوم", Icons.Default.LocalShipping, "sup_today" in hidden, Modifier.weight(1f)) { push(Route.AllTx(true)) }
+                if (supOn) StatTile("$supToday", "حركات الموردين اليوم", Icons.Default.LocalShipping, "sup_today" in hidden, Modifier.weight(1f)) { push(Route.AllTx(true)) }
             }
         }
         if (ps.bool(K.SEARCH_CUSTOMERS_HOME)) {
@@ -208,14 +209,14 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
             val debt = r.tx.type == "DEBT"
             TxCard(r.debtorName ?: "", "الزبون", !debt, if (debt) "دين" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, if (r.tx.currency.isBlank()) cur else r.tx.currency) { push(Route.Debtor(r.tx.debtorId)) }
         }
-        item {
+        if (supOn) item {
             Row(Modifier.fillMaxWidth().clickable { push(Route.AllTx(true)) }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("اخر حركات الموردين", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronLeft, null, tint = Blue)
             }
         }
-        if (recentS.isEmpty()) item { Text("لا توجد حركات بعد", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(recentS.take(8), key = { "s" + it.tx.id }) { r ->
+        if (supOn && recentS.isEmpty()) item { Text("لا توجد حركات بعد", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(if (supOn) recentS.take(8) else emptyList(), key = { "s" + it.tx.id }) { r ->
             val bill = r.tx.type == "SUPPLY_BILL"
             TxCard(r.supplierName ?: "", "المورد", !bill, if (bill) "فاتورة" else "تسديد", r.tx.amount, r.tx.occurredAt, r.balanceAfter, r.tx.notes, if (r.tx.currency.isBlank()) cur else r.tx.currency) { push(Route.Supplier(r.tx.supplierId)) }
         }
@@ -271,6 +272,9 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
         0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "rot",
     )
     LaunchedEffect(Unit) { vm.loadStaff() }
+    val shopMain by vm.shop.collectAsStateWithLifecycle()
+    val supOnMain = shopMain?.suppliersEnabled != false
+    LaunchedEffect(supOnMain, tab) { if (!supOnMain && tab == 2) tab = 0 }
     val title = when (tab) { 0 -> "الصفحة الرئيسية"; 1 -> "الزبائن"; else -> "الموردون" }
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -311,7 +315,7 @@ fun MainScreen(vm: AppVm, initialTab: Int, push: (Route) -> Unit) {
     if (menu) {
         ModalBottomSheet(onDismissRequest = { menu = false }) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickAccessGrid(push, { tab = it }, { menu = false }, { vm.api.can(it) })
+                QuickAccessGrid(push, { tab = it }, { menu = false }, { if (it == "_sup") supOnMain else vm.api.can(it) })
                 SettingNav(Icons.Default.Home, "الصفحة الرئيسية") { tab = 0; menu = false }
                 SettingNav(Icons.Default.DeleteSweep, "الحركات والمحذوفات", Orange.let { "استرجاع ما حُذف خلال ${Config.TRASH_DAYS} يوماً" }, Green) { menu = false; push(Route.Trash(0)) }
                 SettingNav(Icons.Default.Refresh, "مزامنة الآن", "") { menu = false; vm.forceSync() }

@@ -151,7 +151,7 @@ fun QuickAccessGrid(push: (Route) -> Unit, goTab: (Int) -> Unit, close: () -> Un
         Item("المنتجات", Icons.Default.Inventory2, false, "goods") { push(Route.Pos("products")) },
         Item("المبيعات", Icons.Default.Receipt, false, "sale") { push(Route.Pos("sales")) },
         Item("الزبائن", Icons.Default.Person) { goTab(1) },
-        Item("الموردين", Icons.Default.LocalShipping) { goTab(2) },
+        Item("الموردين", Icons.Default.LocalShipping, false, "_sup") { goTab(2) },
     ).filter { it.perm == null || can(it.perm) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("الوصول السريع", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -256,7 +256,7 @@ fun ProductsScreen(vm: AppVm, onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.name, fontWeight = FontWeight.Bold)
-                                Text("البيع: ${fmtMoney(p.sell)} $cur  •  الشراء: ${fmtMoney(p.buy)} $cur", style = MaterialTheme.typography.bodySmall)
+                                Text("البيع: ${fmtMoney(p.sell)} $cur" + (if (vm.api.can("reports")) "  •  الشراء: ${fmtMoney(p.buy)} $cur" else ""), style = MaterialTheme.typography.bodySmall)
                                 Text("الكمية: ${fmtQty(p.qty)}", style = MaterialTheme.typography.bodySmall, color = if (p.qty <= 0) DebtRed else PaidGreen)
                                 if (p.barcode.isNotBlank()) Text("الباركود: ${p.barcode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (p.expiry.isNotBlank()) Text("الانتهاء: ${p.expiry}", style = MaterialTheme.typography.bodySmall, color = if (p.expiry <= soon) DebtRed else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -287,6 +287,7 @@ fun ProductsScreen(vm: AppVm, onBack: () -> Unit) {
 
 @Composable
 private fun ProductDialog(init: Prod?, cur: String, all: List<Prod>, onDismiss: () -> Unit, onSave: (JsonObject, Boolean) -> Boolean) {
+    val seeCost = (androidx.compose.ui.platform.LocalContext.current.applicationContext as App).api.can("reports")
     var key by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var name by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.name ?: "") }
     var buy by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(init?.buy?.let { if (it == 0.0) "" else fmtQty(it).replace(",", "") } ?: "") }
@@ -307,7 +308,7 @@ private fun ProductDialog(init: Prod?, cur: String, all: List<Prod>, onDismiss: 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("اسم المنتج") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(buy, { buy = it }, label = { Text("سعر الشراء") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+                    if (seeCost) OutlinedTextField(buy, { buy = it }, label = { Text("سعر الشراء") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
                     OutlinedTextField(sell, { sell = it }, label = { Text("سعر البيع") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(qty, { qty = it }, label = { Text("الكمية") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
@@ -484,7 +485,7 @@ fun CartScreen(vm: AppVm, mode: String, onBack: () -> Unit) {
                                 }
                             }
                         }
-                    } else {
+                    } else if (shop?.suppliersEnabled != false) {
                         Box {
                             OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) { Text(supplier?.name ?: "المورد (اختياري)") }
                             DropdownMenu(pick, { pick = false }) {
@@ -740,7 +741,7 @@ fun ReportsScreen(vm: AppVm, onBack: () -> Unit) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(fmtMoney(debtors.sumOf { if (it.balance > 0) it.balance else 0.0 }), "ديون الزبائن", Icons.Default.Person, false, Modifier.weight(1f))
-                    StatTile(fmtMoney(suppliers.sumOf { if (it.balance > 0) it.balance else 0.0 }), "ديون الموردين", Icons.Default.LocalShipping, false, Modifier.weight(1f))
+                    if (shop?.suppliersEnabled != false) StatTile(fmtMoney(suppliers.sumOf { if (it.balance > 0) it.balance else 0.0 }), "ديون الموردين", Icons.Default.LocalShipping, false, Modifier.weight(1f))
                 }
             }
             item { Text("الأكثر مبيعاً", style = MaterialTheme.typography.titleMedium) }

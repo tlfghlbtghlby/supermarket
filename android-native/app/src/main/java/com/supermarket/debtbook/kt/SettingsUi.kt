@@ -93,6 +93,8 @@ fun Chip(text: String, color: androidx.compose.ui.graphics.Color, icon: androidx
 @Composable
 fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
     val ps by vm.ps.collectAsStateWithLifecycle()
+    val shopS by vm.shop.collectAsStateWithLifecycle()
+    val supOn = shopS?.suppliersEnabled != false
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val p = vm.prefs
@@ -114,7 +116,7 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             SettingNav(Icons.Default.Backup, "النسخ الاحتياطي والاستعادة", "حفظ نسخة من كل بياناتك", Teal, onClick = page("backup"))
             SettingNav(Icons.Default.DeleteSweep, "الحركات المحذوفة", "استرجاع حركات الزبائن أو الموردين المحذوفة خلال آخر ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(0)) }
             SettingNav(Icons.Default.PersonOff, "الزبائن المحذوفون", "استرجاع الزبون والحركات التي حُذفت معه خلال ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(1)) }
-            SettingNav(Icons.Default.LocalShipping, "الموردون المحذوفون", "استرجاع المورد والحركات التي حُذفت معه خلال ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(2)) }
+            if (supOn) SettingNav(Icons.Default.LocalShipping, "الموردون المحذوفون", "استرجاع المورد والحركات التي حُذفت معه خلال ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(2)) }
         }
 
         SettingSection("طريقة استخدام التطبيق", "خصص الإضافة والبحث وما يظهر في الصفحات", Icons.Default.Tune, Purple, open == "use", { open = sec("use") }) {
@@ -127,6 +129,9 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             SettingNav(Icons.Default.VisibilityOff, "إخفاء أرقام الرئيسية", "اختر البطاقات التي تُخفى أرقامها", Purple, onClick = page("hide_home"))
             SettingToggle(Icons.Default.HourglassEmpty, "إخفاء تحميل إضافة المبلغ", "عدم عرض مؤشر التحميل أثناء الإضافة", ps.bool(K.HIDE_ADD_LOADING)) { p.set(K.HIDE_ADD_LOADING, it) }
             SettingToggle(Icons.Default.Bolt, "زر التسديد السريع", "التسديد مباشرة من قائمة الزبائن", ps.bool(K.QUICK_PAY)) { p.set(K.QUICK_PAY, it) }
+            if (vm.api.isManager) SettingToggle(Icons.Default.LocalShipping, "استخدام الموردين", "عند الإيقاف تختفي كل ميزات الموردين من التطبيق على كل أجهزة المحل", supOn) { on ->
+                scope.launch { try { vm.repo.setSuppliersEnabled(on) } catch (e: Exception) { vm.say(friendlyError(e)) } }
+            }
             SettingToggle(Icons.Default.PhoneAndroid, "رقم هاتف ثانٍ للزبون", "إظهار حقل رقم إضافي عند إضافة الزبون أو المورد", ps.bool(K.SECOND_PHONE)) { p.set(K.SECOND_PHONE, it) }
         }
 
@@ -139,8 +144,8 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             }
             SettingToggle(Icons.Default.DeleteForever, "إظهار حذف الحركات", "إظهار خيار حذف الحركة داخل صفحة الزبون", ps.bool(K.SHOW_DEL_TX)) { p.set(K.SHOW_DEL_TX, it) }
             PwToggle(vm, "customer", K.PW_DEL_CUSTOMER, "كلمة مرور لحذف الزبون", "طلب كلمة مرور قبل حذف أي زبون")
-            SettingToggle(Icons.Default.DeleteForever, "إظهار حذف حركات المورد", "إظهار خيار حذف حركة المورد", ps.bool(K.SHOW_DEL_SUP_TX)) { p.set(K.SHOW_DEL_SUP_TX, it) }
-            PwToggle(vm, "supplier", K.PW_DEL_SUPPLIER, "كلمة مرور لحذف المورد", "طلب كلمة مرور قبل حذف أي مورد")
+            if (supOn) SettingToggle(Icons.Default.DeleteForever, "إظهار حذف حركات المورد", "إظهار خيار حذف حركة المورد", ps.bool(K.SHOW_DEL_SUP_TX)) { p.set(K.SHOW_DEL_SUP_TX, it) }
+            if (supOn) PwToggle(vm, "supplier", K.PW_DEL_SUPPLIER, "كلمة مرور لحذف المورد", "طلب كلمة مرور قبل حذف أي مورد")
         }
 
         SettingSection("الطباعة والفواتير", "الطابعة، الطباعة المباشرة، الشعارات وبيانات الفاتورة", Icons.Default.Print, Teal, open == "print", { open = sec("print") }) {
@@ -168,7 +173,7 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             if (vm.api.isManager) {
                 SettingNav(Icons.Default.DeleteSweep, "الحركات المحذوفة", "استرجاع حركات الزبائن أو الموردين المحذوفة خلال آخر ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(0)) }
                 SettingNav(Icons.Default.PersonOff, "الزبائن المحذوفون", "استرجاع زبون وحركاته", Orange) { push(Route.Trash(1)) }
-                SettingNav(Icons.Default.LocalShipping, "الموردون المحذوفون", "استرجاع مورد وحركاته", Orange) { push(Route.Trash(2)) }
+                if (supOn) SettingNav(Icons.Default.LocalShipping, "الموردون المحذوفون", "استرجاع مورد وحركاته", Orange) { push(Route.Trash(2)) }
             }
             SettingNav(Icons.Default.Logout, "تسجيل الخروج", "", Orange) { dlg = "logout" }
         }
@@ -456,7 +461,8 @@ private fun BackupPage(vm: AppVm, onBack: () -> Unit) {
 @Composable
 private fun NotesPage(vm: AppVm, onBack: () -> Unit) {
     val ps by vm.ps.collectAsStateWithLifecycle()
-    val items = listOf(K.NOTE_DEBT to "ملاحظة الدين الافتراضية", K.NOTE_PAY to "ملاحظة التسديد الافتراضية", K.NOTE_SUP_BILL to "ملاحظة فاتورة المورد", K.NOTE_SUP_PAY to "ملاحظة تسديد المورد")
+    val supOn = vm.shop.collectAsStateWithLifecycle().value?.suppliersEnabled != false
+    val items = listOf(K.NOTE_DEBT to "ملاحظة الدين الافتراضية", K.NOTE_PAY to "ملاحظة التسديد الافتراضية") + if (supOn) listOf(K.NOTE_SUP_BILL to "ملاحظة فاتورة المورد", K.NOTE_SUP_PAY to "ملاحظة تسديد المورد") else emptyList()
     val vals = remember { items.map { mutableStateOf(ps.str(it.first)) } }
     SubScreen("ملاحظات الحركات الافتراضية", onBack) {
         items.forEachIndexed { i, (_, label) -> OutlinedTextField(vals[i].value, { vals[i].value = it }, label = { Text(label) }, modifier = Modifier.fillMaxWidth()) }

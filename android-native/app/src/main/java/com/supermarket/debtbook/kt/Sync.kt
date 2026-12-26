@@ -224,7 +224,7 @@ class SyncEngine(private val ctx: Context, private val api: Api, private val db:
                 ownerId = uid, storeName = r.s("store_name"), ownerName = r.s("owner_name"), phone = r.s("phone"),
                 address = r.s("address"), currency = r.s("currency").ifEmpty { "دينار عراقي" },
                 whatsappMessage = r.s("whatsapp_message"), strictCreditLimit = r.b("strict_credit_limit"),
-                shopCode = r.s("shop_code"),
+                shopCode = r.s("shop_code"), suppliersEnabled = r.sn("suppliers_enabled")?.let { it == "true" } ?: true,
                 telegramLinked = r.s("telegram_chat_id").isNotEmpty(),
                 telegramOwner = r.s("telegram_owner_name"),
                 telegramAlerts = r.b("enable_telegram_alerts"),

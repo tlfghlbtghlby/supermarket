@@ -22,6 +22,12 @@ val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     }
 }
 
+val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE shop ADD COLUMN suppliersEnabled INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
 val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE transactions ADD COLUMN createdBy TEXT NOT NULL DEFAULT ''")
@@ -461,6 +467,12 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         try { api.patch("device_sessions", "device_id", deviceId, buildJsonObject { put("last_active_at", nowIso()); put("name", name); if (reset) put("is_terminated", false) }) } catch (_: Exception) {}
     }
 
+    /** إيقاف/تفعيل ميزة الموردين لكل أجهزة المحل (للمالك أو الموظف المدير) */
+    suspend fun setSuppliersEnabled(on: Boolean) {
+        api.setSuppliersEnabled(on)
+        db.withTransaction { dao.shop()?.let { dao.putShop(it.copy(suppliersEnabled = on)) } }
+    }
+
     suspend fun devices(): List<JsonObject> =
         api.select("device_sessions", listOf("select" to "*", "deleted_at" to "is.null", "order" to "last_active_at.desc")).first.map { it.jsonObject }
 
@@ -561,7 +573,7 @@ class App : Application() {
         CrashLog.install(this)
         Push.ensureChannel(this)
         prefs = Prefs(this)
-        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
+        db = Room.databaseBuilder(this, AppDb::class.java, "debtbook.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
         engine = SyncEngine(this, api, db)
         repo = Repo(db, api, engine)
         realtime = RealtimeTrigger(api) { engine.kick() }
