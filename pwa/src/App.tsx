@@ -7,10 +7,13 @@ import { AuthScreen, MainScreen, PartyScreen, TxListScreen, TrashScreen, Setting
 import { ToastHost } from './ui'
 import { PosScreen } from './pos'
 import { StaffPage } from './staff'
+import { SavedScreen, allSaved, setStore, setEmployees } from './saved'
 
 export function App() {
   const [ready, setReady] = useState(false)
   const [authed, setAuthed] = useState(api.hasSession())
+  const [other, setOther] = useState(false)
+  const ver = st.useVersion()
   const [stack, setStack] = useState<Route[]>([{ k: 'main', tab: 0 }])
   const depth = useRef(1)
 
@@ -31,18 +34,29 @@ export function App() {
   const goTab = useCallback((i: number) => { depth.current = 1; setStack([{ k: 'main', tab: i }]) }, [])
   const navFull: Nav = { ...nav, tab: goTab }
 
+  // نحفظ اسم المحل وأسماء الموظفين على الجهاز لتظهر في شاشة الحسابات بعد تسجيل الخروج (بلا كلمات سر)
+  const storeName = st.data.shop?.storeName
+  useEffect(() => { const o = api.ownerId(); if (authed && o && storeName) setStore(o, storeName) }, [authed, storeName, ver])
+  useEffect(() => {
+    const o = api.ownerId()
+    if (!authed || !o || !api.isManager()) return
+    void (async () => { try { setEmployees(o, ((await api.listEmployees()) ?? []).filter((e: any) => e.active === true).map((e: any) => ({ id: e.employee_id, name: e.name ?? '', phone: e.phone ?? '' }))) } catch { /* offline */ } })()
+  }, [authed])
   async function afterAuth() {
     const prev = await idb.metaGet<string>('dbOwner'); const now = api.userId()
     if (prev !== now) { await idb.clearAll(); st.resetMemory(); sync.resetForNewAccount(); await idb.metaSet('dbOwner', now) }
-    setAuthed(true)
+    setOther(false); setAuthed(true)
   }
   async function logout() {
     sync.stop(); await api.signOut(); await idb.clearAll(); st.resetMemory(); sync.resetForNewAccount()
-    depth.current = 1; setStack([{ k: 'main', tab: 0 }]); setAuthed(false)
+    depth.current = 1; setStack([{ k: 'main', tab: 0 }]); setOther(false); setAuthed(false)
   }
 
   if (!ready) return null
-  if (!authed || !api.hasSession()) return <><AuthScreen onDone={afterAuth} /><ToastHost /></>
+  if (!authed || !api.hasSession()) {
+    const hasSaved = allSaved().length > 0
+    return <>{hasSaved && !other ? <SavedScreen onDone={afterAuth} onOther={() => setOther(true)} /> : <AuthScreen onDone={afterAuth} onBack={hasSaved ? () => setOther(false) : undefined} />}<ToastHost /></>
+  }
   const r = stack[stack.length - 1]
   return <>
     {r.k === 'main' && <MainScreen tab={r.tab} nav={navFull} />}

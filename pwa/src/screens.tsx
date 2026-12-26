@@ -32,7 +32,7 @@ async function run(f: () => Promise<unknown>, ok?: string) {
 }
 
 // ================= الدخول =================
-export function AuthScreen({ onDone }: { onDone: () => void }) {
+export function AuthScreen({ onDone, onBack }: { onDone: () => void; onBack?: () => void }) {
   const [reg, setReg] = useState(false); const [emp, setEmp] = useState(false)
   const [store, setStore] = useState(''); const [owner, setOwner] = useState('')
   const [id, setId] = useState(''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('')
@@ -55,10 +55,12 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
         try { admin = (await api.rpc<boolean>('am_i_admin')) === true } catch { /* ignore */ }
         if (admin) { await api.signOut(); throw new api.AuthError('الحساب أو كلمة المرور غير صحيحة') }
       }
+      { const u = api.userId(); if (u) (await import('./saved')).rememberOwner(u, id.trim()) }
       onDone()
     } catch (e) { setErr(api.friendlyError(e)) } finally { setBusy(false) }
   }
   return <div className="auth">
+    {onBack && <button className="chip" style={{ position: 'absolute', insetInlineStart: 14, top: 'calc(var(--sat) + 12px)', background: '#ffffff26', color: '#fff' }} onClick={onBack}>‹ الحسابات المحفوظة</button>}
     <div className="hero"><img src="/icon-192.png" alt="" /><h2>VIP Market</h2><p>سجّل ديون زبائنك بسهولة، وبياناتك محفوظة وآمنة</p></div>
     <div className="panel">
       {emp ? <EmployeeLogin onDone={onDone} onBack={() => setEmp(false)} /> : <>

@@ -40,6 +40,7 @@ export function EmployeeLogin({ onDone, onBack }: { onDone: () => void; onBack: 
     setBusy(true)
     try {
       await api.employeeLogin(byCode ? { code: code.replace(/[\s-]/g, '').toUpperCase() } : { phone: normalizeDigits(phone).trim(), password: pw })
+      { const o = api.ownerId(), u = api.userId(); if (o && u) (await import('./saved')).rememberEmployee(o, u, api.empName(), byCode ? '' : normalizeDigits(phone).trim()) }
       onDone()
     } catch (e) { setErr(api.friendlyError(e)) } finally { setBusy(false) }
   }
