@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import * as repo from './repo'
-import { data, useVersion, debtorRows, supplierRows, Rec } from './store'
+import { suppliersOn, data, useVersion, debtorRows, supplierRows, Rec } from './store'
 import { getLicense } from './sync'
 import { Icon, Dialog, Confirm, Field, TopBar, StatTile, say } from './ui'
 import { currencyLabel, fmtDateTime, fmtMoney, fmtQty, parseAmount } from './util'
@@ -220,8 +220,8 @@ function CartScreen({ mode, nav }: { mode: 'sale' | 'purchase'; nav: Nav }) {
           <div className="chips" style={{ margin: 0, flex: 'none' }}><button className={'chip' + (!credit ? ' on' : '')} onClick={() => setCredit(false)}>نقدي</button><button className={'chip' + (credit ? ' on' : '')} onClick={() => setCredit(true)}>آجل</button></div></div>
         {credit && <select className="input" value={customer} onChange={e => setCustomer(e.target.value)}><option value="">اختر الزبون</option>{debtors.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}
       </> : <>
-        <select className="input" value={supplier} onChange={e => setSupplier(e.target.value)}><option value="">المورد (اختياري)</option>{sups.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        {supplier && <input className="input" placeholder="المدفوع للمورد الآن" inputMode="decimal" value={paid} onChange={e => setPaid(e.target.value)} />}</>}
+        {suppliersOn() && <><select className="input" value={supplier} onChange={e => setSupplier(e.target.value)}><option value="">المورد (اختياري)</option>{sups.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        {supplier && <input className="input" placeholder="المدفوع للمورد الآن" inputMode="decimal" value={paid} onChange={e => setPaid(e.target.value)} />}</>}</>}
       <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--blue)' }}>الإجمالي: {fmtMoney(total)} {c}</div>
       <div className="row"><button className="btn" disabled={busy} onClick={() => finish(false)}>{sale ? 'إنهاء فقط' : 'حفظ الفاتورة'}</button>
         {sale && <button className="btn out" disabled={busy} onClick={() => finish(true)}>إنهاء وطباعة</button>}</div></div>
@@ -313,7 +313,7 @@ function ReportsScreen({ nav }: { nav: Nav }) {
       <StatTile value={`${fmtMoney(m.revenue)} ${c}`} label={`المبيعات (${m.n} فاتورة)`} icon="receipt" hidden={false} />
       <StatTile value={`${fmtMoney(m.profit)} ${c}`} label="صافي الربح التقريبي" icon="chart" hidden={false} />
       <div className="row"><StatTile value={fmtMoney(m.bought)} label="المشتريات" icon="cart" hidden={false} /><StatTile value={fmtMoney(m.spent)} label="الصرفيات" icon="cash" hidden={false} /></div>
-      <div className="row"><StatTile value={fmtMoney(m.cd)} label="ديون الزبائن" icon="user" hidden={false} /><StatTile value={fmtMoney(m.sd)} label="ديون الموردين" icon="truck" hidden={false} /></div>
+      <div className="row"><StatTile value={fmtMoney(m.cd)} label="ديون الزبائن" icon="user" hidden={false} />{suppliersOn() && <StatTile value={fmtMoney(m.sd)} label="ديون الموردين" icon="truck" hidden={false} />}</div>
       <h3 style={{ margin: '8px 0 0' }}>الأكثر مبيعاً</h3>{!m.top.length && <div className="muted">لا توجد مبيعات في هذه الفترة</div>}
       {m.top.map(([n, q]) => <div key={n}>{n} — {fmtQty(q)}</div>)}
       <h3 style={{ margin: '8px 0 0' }}>منتجات نافدة</h3>{!m.low.length && <div className="muted">لا توجد منتجات نافدة</div>}

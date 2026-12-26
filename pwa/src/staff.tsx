@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import * as api from './api'
 import { Icon, Dialog, Confirm, Field, Toggle, Nav, TopBar, say } from './ui'
+import { suppliersOn } from './store'
 import { fmtMoney, currencyLabel, normalizeDigits } from './util'
 
 /** الصلاحيات التي يحددها المالك لكل موظف */
+const SUP_PERMS = ['supplier_tx', 'del_supplier', 'del_supplier_debt']
 export const STAFF_PERMS: [string, string][] = [
   ['sale', 'البيع السريع (الكاشير)'],
   ['debt_pay', 'تسجيل دين وتسديد دفعة للزبائن'],
@@ -108,7 +110,7 @@ function AddStaff({ onClose, onDone }: { onClose: () => void; onDone: (id: strin
       <Field label="رقم الهاتف" value={phone} onChange={setPhone} inputMode="tel" />
       <Field label="كلمة المرور (8 أحرف على الأقل)" type="password" value={pw} onChange={setPw} />
       {api.isOwnerAccount() && <PermRow label="مدير (كل الصلاحيات)" on={manager} onChange={setManager} />}
-      {!manager && STAFF_PERMS.map(([k, l]) => <PermRow key={k} label={l} on={perms.includes(k)} onChange={v => setPerms(v ? [...perms, k] : perms.filter(x => x !== k))} />)}
+      {!manager && STAFF_PERMS.filter(([k]) => suppliersOn() || !SUP_PERMS.includes(k)).map(([k, l]) => <PermRow key={k} label={l} on={perms.includes(k)} onChange={v => setPerms(v ? [...perms, k] : perms.filter(x => x !== k))} />)}
       {err && <div className="err">{err}</div>}
     </div></Dialog>
 }
@@ -140,7 +142,7 @@ function StaffEdit({ e, onBack, onChanged }: { e: Emp; onBack: () => void; onCha
       right={<Toggle on={e.manager} onChange={v => void act(v ? 'أصبح مديراً' : 'أصبح موظفاً عادياً', { action: 'set_perms', manager: v, perms: permObj(perms) })} />} />}
     {!e.manager && <>
       <b>الصلاحيات</b>
-      {STAFF_PERMS.map(([k, l]) => <PermRow key={k} label={l} on={perms.includes(k)} onChange={v => {
+      {STAFF_PERMS.filter(([k]) => suppliersOn() || !SUP_PERMS.includes(k)).map(([k, l]) => <PermRow key={k} label={l} on={perms.includes(k)} onChange={v => {
         if (locked) return
         const next = v ? [...perms, k] : perms.filter(x => x !== k); setPerms(next)
         void act('تم حفظ الصلاحيات', { action: 'set_perms', perms: permObj(next) })

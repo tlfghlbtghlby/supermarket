@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import * as api from './api'
 import * as repo from './repo'
 import * as st from './store'
-import { data, useVersion, debtorRows, supplierRows, curBalances, recentDebtorTx, recentSupplierTx, todayCount, DebtorRow, SupplierRow, CurBal, Debtor, Supplier, Tx } from './store'
+import { suppliersOn, data, useVersion, debtorRows, supplierRows, curBalances, recentDebtorTx, recentSupplierTx, todayCount, DebtorRow, SupplierRow, CurBal, Debtor, Supplier, Tx } from './store'
 import { useSync, useLicense, kick, syncText } from './sync'
 import { usePrefs, setPref, getPref, HOME_CARDS } from './prefs'
 import { Avatar, StatTile, TxCard, Icon, Sheet, Dialog, Confirm, Field, Toggle, Nav, TopBar, say, CalcDialog } from './ui'
@@ -147,22 +147,22 @@ function HomeTab({ nav }: { nav: Nav }) {
   const custDebt = d.reduce((a, x) => a + (x.balance > 0 ? x.balance : 0), 0), supDebt = s.reduce((a, x) => a + (x.balance > 0 ? x.balance : 0), 0)
   const [q, setQ] = useState('')
   const found = q.trim() ? d.filter(x => x.name.toLowerCase().includes(q.trim().toLowerCase()) || (normalizePhone(q) !== '' && normalizePhone(x.phone).includes(normalizePhone(q)))).slice(0, 8) : []
-  const h = (k: string) => hidden.includes(k)
+  const h = (k: string) => hidden.includes(k); const supOn = suppliersOn()
   return <div className="stack">
-    <div className="row"><StatTile value={String(d.length)} label="الزبائن" icon="user" hidden={h('customers')} onClick={() => nav.tab(1)} /><StatTile value={String(s.length)} label="الموردين" icon="users" hidden={h('suppliers')} onClick={() => nav.tab(2)} /></div>
+    <div className="row"><StatTile value={String(d.length)} label="الزبائن" icon="user" hidden={h('customers')} onClick={() => nav.tab(1)} />{supOn && <StatTile value={String(s.length)} label="الموردين" icon="users" hidden={h('suppliers')} onClick={() => nav.tab(2)} />}</div>
     <StatTile value={fmtMoney(custDebt)} label="ديون الزبائن" icon="down" hidden={h('cust_debt')} onClick={() => nav.tab(1)} />
-    <StatTile value={fmtMoney(supDebt)} label="ديون الموردين" icon="down" hidden={h('sup_debt')} onClick={() => nav.tab(2)} />
+    {supOn && <StatTile value={fmtMoney(supDebt)} label="ديون الموردين" icon="down" hidden={h('sup_debt')} onClick={() => nav.tab(2)} />}
     {sumCur(cc) && !h('cust_debt') && <div className="muted small">ديون الزبائن بعملات أخرى: {sumCur(cc)}</div>}
-    {sumCur(sc) && !h('sup_debt') && <div className="muted small">ديون الموردين بعملات أخرى: {sumCur(sc)}</div>}
-    <div className="row"><StatTile value={String(todayCount(data.transactions))} label="حركات الزبائن اليوم" icon="user" hidden={h('cust_today')} onClick={() => nav.push({ k: 'txs', sup: false })} /><StatTile value={String(todayCount(data.supplier_transactions))} label="حركات الموردين اليوم" icon="truck" hidden={h('sup_today')} onClick={() => nav.push({ k: 'txs', sup: true })} /></div>
+    {supOn && sumCur(sc) && !h('sup_debt') && <div className="muted small">ديون الموردين بعملات أخرى: {sumCur(sc)}</div>}
+    <div className="row"><StatTile value={String(todayCount(data.transactions))} label="حركات الزبائن اليوم" icon="user" hidden={h('cust_today')} onClick={() => nav.push({ k: 'txs', sup: false })} />{supOn && <StatTile value={String(todayCount(data.supplier_transactions))} label="حركات الموردين اليوم" icon="truck" hidden={h('sup_today')} onClick={() => nav.push({ k: 'txs', sup: true })} />}</div>
     {p.search_customers_home && <><div className="search"><Icon n="search" /><input className="input" placeholder="ابحث عن زبون" value={q} onChange={e => setQ(e.target.value)} /></div>
       {found.map(x => <button key={x.id} className="list-item" onClick={() => nav.push({ k: 'debtor', id: x.id })}><Avatar name={x.name} /><span className="grow">{x.name}</span><span className={x.balance > 0 ? 'red' : 'green'}>{fmtMoney(x.balance)} {cur}</span></button>)}</>}
     <button className="h2" onClick={() => nav.push({ k: 'txs', sup: false })}><span>اخر حركات الزبائن</span><Icon n="chev" /></button>
     {!recent.length && <div className="muted">لا توجد حركات بعد</div>}
     {recent.map(r => { const debt = r.tx.type === 'DEBT'; return <TxCard key={r.tx.id} who={r.name} whoLabel="الزبون" positive={!debt} badge={debt ? 'دين' : 'تسديد'} amount={r.tx.amount} at={r.tx.occurredAt} balanceAfter={r.balanceAfter} notes={r.tx.notes} cur={r.tx.currency || cur} onClick={() => nav.push({ k: 'debtor', id: r.tx.debtorId })} /> })}
-    <button className="h2" onClick={() => nav.push({ k: 'txs', sup: true })}><span>اخر حركات الموردين</span><Icon n="chev" /></button>
+    {supOn && <><button className="h2" onClick={() => nav.push({ k: 'txs', sup: true })}><span>اخر حركات الموردين</span><Icon n="chev" /></button>
     {!recentS.length && <div className="muted">لا توجد حركات بعد</div>}
-    {recentS.map(r => { const bill = r.tx.type === 'SUPPLY_BILL'; return <TxCard key={r.tx.id} who={r.name} whoLabel="المورد" positive={!bill} badge={bill ? 'فاتورة' : 'تسديد'} amount={r.tx.amount} at={r.tx.occurredAt} balanceAfter={r.balanceAfter} notes={r.tx.notes} cur={r.tx.currency || cur} onClick={() => nav.push({ k: 'supplier', id: r.tx.supplierId })} /> })}
+    {recentS.map(r => { const bill = r.tx.type === 'SUPPLY_BILL'; return <TxCard key={r.tx.id} who={r.name} whoLabel="المورد" positive={!bill} badge={bill ? 'فاتورة' : 'تسديد'} amount={r.tx.amount} at={r.tx.occurredAt} balanceAfter={r.balanceAfter} notes={r.tx.notes} cur={r.tx.currency || cur} onClick={() => nav.push({ k: 'supplier', id: r.tx.supplierId })} /> })}</>}
   </div>
 }
 
@@ -210,7 +210,7 @@ function ListTab({ supplier, nav }: { supplier: boolean; nav: Nav }) {
 export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
   const sy = useSync(); useVersion(); const [menu, setMenu] = useState(false)
   const pending = data.outbox.filter(o => !o.failed).length; const failed = data.outbox.filter(o => o.failed).length
-  const title = ['الصفحة الرئيسية', 'الزبائن', 'الموردون'][tab]
+  const supOn = suppliersOn(); const title = ['الصفحة الرئيسية', 'الزبائن', 'الموردون'][supOn ? tab : Math.min(tab, 1)]
   const notes = useNotes(); const nUnread = unread(notes)
   useEffect(() => { void loadNotes(); loadStaffNames() }, [])
   return <div className="page">
@@ -221,7 +221,7 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
       <button className="icon-btn" onClick={() => nav.push({ k: 'settings' })} aria-label="الإعدادات"><Icon n="settings" /></button></div>
     <div className="sub">{syncText(sy, pending)}{failed > 0 && ` • ${failed} تعذّر رفعها`}</div>
     <StatusBanner />
-    <div className="scroll">{tab === 0 ? <HomeTab nav={nav} /> : <ListTab supplier={tab === 2} nav={nav} />}</div>
+    <div className="scroll">{tab === 0 ? <HomeTab nav={nav} /> : <ListTab supplier={supOn && tab === 2} nav={nav} />}</div>
     <button className="fab" onClick={() => setMenu(true)} aria-label="القائمة"><Icon n="menu" /></button>
     {menu && <Sheet onClose={() => setMenu(false)}><div className="stack">
       <h3>الوصول السريع</h3>
@@ -230,7 +230,7 @@ export function MainScreen({ tab, nav }: { tab: number; nav: Nav }) {
         {api.can('reports') && <button className="qitem" onClick={() => { setMenu(false); nav.push({ k: 'txs', sup: false }) }}><Icon n="hist" size={30} /><span>التقارير القديمة</span></button>}</div>
       <Nav icon="home" title="الصفحة الرئيسية" onClick={() => { setMenu(false); nav.tab(0) }} />
       <Nav icon="user" title="الزبائن" color="var(--teal)" onClick={() => { setMenu(false); nav.tab(1) }} />
-      <Nav icon="truck" title="الموردون" color="var(--purple)" onClick={() => { setMenu(false); nav.tab(2) }} />
+      {supOn && <Nav icon="truck" title="الموردون" color="var(--purple)" onClick={() => { setMenu(false); nav.tab(2) }} />}
       {api.isManager() && <Nav icon="trash" title="الحركات والمحذوفات" sub={`استرجاع ما حُذف خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => { setMenu(false); nav.push({ k: 'trash', kind: 0 }) }} />}
       <Nav icon="refresh" title="مزامنة الآن" onClick={() => { setMenu(false); kick(true) }} />
       <Nav icon="settings" title="الإعدادات" color="var(--gray)" onClick={() => { setMenu(false); nav.push({ k: 'settings' }) }} /></div></Sheet>}
@@ -336,6 +336,7 @@ function ToggleRow({ icon, title, sub, k, def = false }: { icon: string; title: 
   const p = usePrefs(); const on = p[k] === undefined ? def : !!p[k]
   return <Nav icon={icon} title={title} sub={sub} color="var(--purple)" onClick={() => setPref(k, !on)} right={<Toggle on={on} onChange={v => setPref(k, v)} />} />
 }
+async function toggleSup(on: boolean) { try { await repo.setSuppliersEnabled(on); say(on ? 'تم تفعيل الموردين' : 'تم إيقاف الموردين') } catch (e) { say(api.friendlyError(e)) } }
 export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => void }) {
   useVersion(); const p = usePrefs(); const [open, setOpen] = useState(''); const [out, setOut] = useState(false)
   const sec = (k: string) => () => setOpen(open === k ? '' : k); const shop = data.shop
@@ -349,12 +350,12 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
       <Nav icon="cloud" title="الاستخدام بدون إنترنت" sub="كيف يعمل التطبيق عند انقطاع الإنترنت" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'offline' })} />
       <Nav icon="trash" title="الحركات المحذوفة" sub={`استرجاع المحذوفات خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => nav.push({ k: 'trash', kind: 0 })} />
       <Nav icon="user" title="الزبائن المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 1 })} />
-      <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} />
+      {suppliersOn() && <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} />}
       <Nav icon="box" title="المنتجات والفواتير المحذوفة" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 3 })} /></Section>}
     {!owner && <Section title="الحساب" sub={`أنت تعمل كموظف: ${api.empName()}`} icon="user" color="var(--blue)" open={open === 'acc'} setOpen={sec('acc')}>
       {api.isManager() && <><Nav icon="trash" title="الحركات المحذوفة" sub={`استرجاع المحذوفات خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => nav.push({ k: 'trash', kind: 0 })} />
       <Nav icon="user" title="الزبائن المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 1 })} />
-      <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} /></>}
+      {suppliersOn() && <Nav icon="truck" title="الموردون المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 2 })} />}</>}
       <Nav icon="logout" title="تسجيل الخروج" color="var(--orange)" onClick={() => setOut(true)} /></Section>}
     <Section title="طريقة استخدام التطبيق" sub="خصص الإضافة والبحث وما يظهر في الصفحات" icon="settings" color="var(--purple)" open={open === 'use'} setOpen={sec('use')}>
       <ToggleRow icon="calc" title="استخدام الحاسبة عند الإضافة" sub="فتح الحاسبة تلقائياً عند إضافة المبلغ" k="calc_on_add" />
@@ -364,11 +365,12 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
       <ToggleRow icon="undo" title="العودة بعد إضافة المبلغ" sub="الرجوع تلقائياً بعد حفظ الحركة" k="back_after_add" def />
       <Nav icon="eye" title="إخفاء أرقام الرئيسية" sub="اختر البطاقات التي تُخفى أرقامها" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'hide_home' })} />
       <ToggleRow icon="bolt" title="زر التسديد السريع" sub="التسديد مباشرة من قائمة الزبائن" k="quick_pay" />
+      {api.isManager() && <Nav icon="truck" title="استخدام الموردين" sub="عند الإيقاف تختفي كل ميزات الموردين على كل أجهزة المحل" color="var(--purple)" onClick={() => void toggleSup(!suppliersOn())} right={<Toggle on={suppliersOn()} onChange={v => void toggleSup(v)} />} />}
       <ToggleRow icon="tel" title="رقم هاتف ثانٍ للزبون" sub="إظهار حقل رقم إضافي عند إضافة الزبون أو المورد" k="second_phone" /></Section>
     <Section title="المظهر والحماية" sub="الوضع الداكن وصلاحيات الحذف" icon="moon" color="var(--orange)" open={open === 'look'} setOpen={sec('look')}>
       <ToggleRow icon="moon" title="الوضع الداكن" sub="تبديل بين المظهر الداكن والفاتح" k="dark" def />
       <ToggleRow icon="trash" title="إظهار حذف الحركات" sub="إظهار خيار حذف الحركة داخل صفحة الزبون" k="show_del_tx" />
-      <ToggleRow icon="trash" title="إظهار حذف حركات المورد" sub="إظهار خيار حذف حركة المورد" k="show_del_sup_tx" /></Section>
+      {suppliersOn() && <ToggleRow icon="trash" title="إظهار حذف حركات المورد" sub="إظهار خيار حذف حركة المورد" k="show_del_sup_tx" />}</Section>
     {owner && <Section title="الرسائل والربط" sub="نصوص الواتساب، تقرير يومي وتنبيهات تلغرام" icon="send" color="var(--green)" open={open === 'msg'} setOpen={sec('msg')}>
       <Nav icon="note" title="تخصيص رسائل الواتساب" sub="نص رسالة الدين والتسديد والتذكير" color="var(--green)" onClick={() => nav.push({ k: 'page', key: 'templates' })} />
       <ToggleRow icon="eye" title="إظهار الدين السابق في الرسالة" sub="سطر الدين السابق في رسائل الدين والتسديد" k="show_prev_debt" def />
@@ -411,7 +413,7 @@ export function SettingsPage({ pageKey, nav, onLogout }: { pageKey: string; nav:
       {err && <div className="err">{err}</div>}
       <button className="btn full" style={{ marginTop: 16 }} onClick={async () => { setErr(''); if (pw.b.length < 6) return setErr('كلمة المرور قصيرة، استخدم 6 أحرف على الأقل'); if (pw.b !== pw.c) return setErr('كلمتا المرور غير متطابقتين'); try { await api.changePassword(pw.a, pw.b); say('تم تغيير كلمة المرور'); nav.back() } catch (e) { setErr(api.friendlyError(e)) } }}>تغيير</button></>}
     {pageKey === 'offline' && <div className="card stack"><div>يعمل التطبيق دون إنترنت: تُحفظ كل حركة في ذاكرة جهازك فوراً، وتُرفع تلقائياً عند عودة الإنترنت.</div><div className="muted">تظهر في أعلى الصفحة حالة المزامنة وعدد الحركات المنتظرة للرفع. لا تمسح بيانات المتصفح قبل أن تُرفع كل الحركات.</div></div>}
-    {pageKey === 'notes' && <>{([['note_debt', 'ملاحظة الدين'], ['note_pay', 'ملاحظة الدفعة'], ['note_sup_bill', 'ملاحظة فاتورة المورد'], ['note_sup_pay', 'ملاحظة تسديد المورد']] as const).map(([k, l]) => <Field key={k} label={l} value={nt[k]} onChange={v => { setNt({ ...nt, [k]: v }); setPref(k, v) }} />)}</>}
+    {pageKey === 'notes' && <>{([['note_debt', 'ملاحظة الدين'], ['note_pay', 'ملاحظة الدفعة'], ...(suppliersOn() ? [['note_sup_bill', 'ملاحظة فاتورة المورد'], ['note_sup_pay', 'ملاحظة تسديد المورد']] : [])] as ['note_debt' | 'note_pay' | 'note_sup_bill' | 'note_sup_pay', string][]).map(([k, l]) => <Field key={k} label={l} value={nt[k]} onChange={v => { setNt({ ...nt, [k]: v }); setPref(k, v) }} />)}</>}
     {pageKey === 'hide_home' && <div className="stack">{HOME_CARDS.map(([k, l]) => <Nav key={k} icon="eye" title={l} color="var(--purple)" right={<Toggle on={hidden.includes(k)} onChange={v => setPref('hide_home', (v ? [...hidden, k] : hidden.filter(x => x !== k)).join(','))} />} onClick={() => setPref('hide_home', (hidden.includes(k) ? hidden.filter(x => x !== k) : [...hidden, k]).join(','))} />)}</div>}
     {pageKey === 'inbox' && <Inbox />}
     {pageKey === 'templates' && <Templates />}

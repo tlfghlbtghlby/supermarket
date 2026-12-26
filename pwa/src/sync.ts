@@ -106,6 +106,7 @@ async function pullShop() {
     currency: s(r, 'currency') || 'دينار عراقي', whatsappMessage: s(r, 'whatsapp_message'), strictCreditLimit: r.strict_credit_limit === true,
     shopCode: s(r, 'shop_code'), telegramLinked: s(r, 'telegram_chat_id') !== '', telegramOwner: s(r, 'telegram_owner_name'),
     telegramAlerts: r.enable_telegram_alerts === true, dailyReport: r.enable_daily_report == null ? true : r.enable_daily_report === true,
+    suppliersEnabled: r.suppliers_enabled !== false,
   }
   await st.putShop(shop)
 }

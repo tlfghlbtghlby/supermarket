@@ -73,6 +73,7 @@ export async function refreshEmployee(): Promise<boolean> {
   return o.active === true
 }
 export const empAdmin = (payload: object) => fn('employee-admin', payload)
+export const setSuppliersEnabled = (on: boolean) => rpc('set_suppliers_enabled', { p_on: on })
 export const listEmployees = () => rpc<any[]>('list_employees')
 export const employeeCollection = (from: string, to: string) => rpc<any[]>('employee_collection', { p_from: from, p_to: to })
 export async function staffNames(): Promise<Record<string, string>> {

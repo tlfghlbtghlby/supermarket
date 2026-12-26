@@ -8,7 +8,7 @@ export type Tx = { id: string; debtorId: string; type: 'DEBT' | 'PAYMENT'; amoun
 export type Supplier = { id: string; name: string; companyName: string; phone: string; phone2: string; category: string; notes: string; creditLimit: number | null; createdAt: string; updatedAt: string | null; deletedAt: string | null }
 export type SupplierTx = Omit<Tx, 'debtorId' | 'type'> & { supplierId: string; type: 'SUPPLY_BILL' | 'SUPPLY_PAYMENT' }
 export type Rec = { id: string; kind: string; data: Record<string, any>; createdBy?: string; createdAt: string; updatedAt: string | null; deletedAt: string | null }
-export type Shop = { ownerId: string; storeName: string; ownerName: string; phone: string; address: string; currency: string; whatsappMessage: string; strictCreditLimit: boolean; shopCode: string; telegramLinked: boolean; telegramOwner: string; telegramAlerts: boolean; dailyReport: boolean }
+export type Shop = { ownerId: string; storeName: string; ownerName: string; phone: string; address: string; currency: string; whatsappMessage: string; strictCreditLimit: boolean; shopCode: string; telegramLinked: boolean; telegramOwner: string; telegramAlerts: boolean; dailyReport: boolean; suppliersEnabled?: boolean }
 export type OutboxOp = { seq?: number; tbl: string; rowId: string; op: 'INSERT' | 'PATCH'; payload: Record<string, unknown>; failed: boolean; error: string | null }
 
 type Rows = { debtors: Debtor; transactions: Tx; suppliers: Supplier; supplier_transactions: SupplierTx; records: Rec }
@@ -61,6 +61,8 @@ export async function applyPulled<T extends TableName>(table: T, rows: Rows[T][]
   rows.forEach(r => m.set((r as any).id, r))
   bump()
 }
+/** ميزة الموردين مفعّلة؟ (إعداد على مستوى المحل، يتبعه كل الأجهزة) */
+export const suppliersOn = () => data.shop?.suppliersEnabled !== false
 export async function putShop(s: Shop) { await idb.putMany('shop', [s]); data.shop = s; bump() }
 export async function removeOutbox(seq: number) {
   await idb.batch({ delOutbox: [seq] })

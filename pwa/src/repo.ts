@@ -109,6 +109,10 @@ export async function restoreSupplierTx(id: string) {
   ensureWritable(); const cur = data.supplier_transactions.get(id); if (!cur) return
   await st.write('supplier_transactions', [{ ...cur, deletedAt: null }], [{ tbl: 'supplier_transactions', rowId: id, op: 'PATCH', payload: { deleted_at: null } }]); onLocalWrite()
 }
+export async function setSuppliersEnabled(on: boolean) {
+  await api.setSuppliersEnabled(on)
+  if (data.shop) await st.putShop({ ...data.shop, suppliersEnabled: on })
+}
 export async function updateShop(f: { storeName: string; ownerName: string; phone: string; address: string; currency: string }) {
   ensureWritable(); const cur = data.shop; if (!cur) return
   await st.putShop({ ...cur, ...f })
