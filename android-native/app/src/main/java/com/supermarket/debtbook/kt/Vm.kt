@@ -198,6 +198,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val admin = try { api.isAdmin() } catch (e: Exception) { false }
         if (admin) { api.signOut(); throw AuthException("الحساب أو كلمة المرور غير صحيحة") }
         afterAuth()
+        api.userId?.let { SavedAccounts.rememberOwner(a, it, id.trim(), false) }
     }
 
     suspend fun loginGoogle(idToken: String, nonce: String) {
@@ -205,6 +206,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val admin = try { api.isAdmin() } catch (e: Exception) { false }
         if (admin) { api.signOut(); throw AuthException("الحساب أو كلمة المرور غير صحيحة") }
         afterAuth()
+        api.userId?.let { SavedAccounts.rememberOwner(a, it, "", true) }
     }
 
     /** أسماء من سجّلوا الحركات (للعرض بجانب كل حركة) */
@@ -220,11 +222,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     suspend fun loginEmployee(code: String?, phone: String?, pw: String?) {
         api.employeeLogin(code, phone, pw)
         afterAuth()
+        val o = api.ownerId; val u = api.userId
+        if (o != null && u != null) SavedAccounts.rememberEmployee(a, o, u, api.empName, if (code.isNullOrBlank()) (phone ?: "").trim() else "")
     }
 
     suspend fun register(id: String, pw: String, store: String, owner: String) {
         api.signUp(authEmail(id), pw, store, owner)
         afterAuth()
+        api.userId?.let { SavedAccounts.rememberOwner(a, it, id.trim(), false); SavedAccounts.setStore(a, it, store) }
     }
 
     private suspend fun afterAuth() {

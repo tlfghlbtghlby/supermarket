@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.jsonObject
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -166,8 +167,25 @@ fun Root(vm: AppVm) {
         }
     }
     val locked = uid != null && ps.bool(K.APP_LOCK) && !unlocked
+    val shop by vm.shop.collectAsStateWithLifecycle()
+    // نحفظ اسم المحل وأسماء الموظفين على الهاتف لتظهر في شاشة الحسابات بعد تسجيل الخروج (بلا كلمات سر)
+    LaunchedEffect(uid, shop?.storeName) {
+        val o = vm.api.ownerId
+        if (uid != null && o != null) shop?.storeName?.let { SavedAccounts.setStore(ctx, o, it) }
+    }
+    LaunchedEffect(uid) {
+        val o = vm.api.ownerId
+        if (uid != null && o != null && vm.api.isManager) try {
+            val l = vm.api.listEmployees().map { it.jsonObject }.filter { it.b("active") }
+                .map { SavedEmp(it.s("employee_id"), it.s("name"), it.s("phone")) }
+            SavedAccounts.setEmployees(ctx, o, l)
+        } catch (_: Exception) { }
+    }
+    var other by remember(uid) { mutableStateOf(false) }
+    val hasSaved = uid == null && SavedAccounts.all(ctx).isNotEmpty()
+    BackHandler(enabled = hasSaved && other) { other = false }
     Box(Modifier.fillMaxSize()) {
-        if (uid == null) AuthScreen(vm) else if (locked) LockScreen(vm) else MainShell(vm)
+        if (uid == null) { if (hasSaved && !other) SavedAccountsScreen(vm) { other = true } else AuthScreen(vm) } else if (locked) LockScreen(vm) else MainShell(vm)
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }
 }
