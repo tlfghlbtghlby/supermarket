@@ -77,10 +77,18 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
 
 // ================= أدوات مشتركة =================
 function StatusBanner() {
-  const lic = useLicense()
-  if (lic.known && !lic.active) return <div className="banner"><Icon n="warn" />انتهى الاشتراك. التطبيق بوضع المعاينة فقط، تواصل معنا للتجديد</div>
-  if (lic.known && (lic.daysLeft ?? 99) <= 3) return <div className="banner small">تنبيه: يتبقى {lic.daysLeft} يوم على انتهاء الاشتراك</div>
-  return null
+  const lic = useLicense(); useVersion()
+  const expired = lic.known && !lic.active
+  const soon = lic.known && lic.active && (lic.daysLeft ?? 99) <= 10
+  if (!expired && !soon) return null
+  const emp = api.isEmployee()
+  const text = expired
+    ? (emp ? 'انتهى الاشتراك، التطبيق للتصفح فقط. أخبر صاحب المحل بالتجديد' : 'انتهى الاشتراك. التطبيق للتصفح فقط، تواصل معنا لتجديد الاشتراك')
+    : (emp ? `يتبقى ${lic.daysLeft} يوم على انتهاء الاشتراك، أخبر صاحب المحل` : `يتبقى ${lic.daysLeft} يوم على انتهاء الاشتراك، تواصل معنا للتسديد`)
+  const code = data.shop?.shopCode ?? ''
+  const msg = `السلام عليكم، أرغب بتفعيل أو تجديد اشتراك تطبيق VIP Market.\nرمز حسابي: ${code}`
+  return <div className={'banner bar ' + (expired ? 'exp' : 'soon')}><Icon n="warn" /><span style={{ flex: 1 }}>{text}</span>
+    {!emp && <a className="btn sm" href={`https://wa.me/9647723489319?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">تواصل معنا</a>}</div>
 }
 function Empty({ t }: { t: string }) { return <div className="empty">{t}</div> }
 function ExtraBalances({ list, pos, neg }: { list: CurBal[]; pos: string; neg: string }) {
