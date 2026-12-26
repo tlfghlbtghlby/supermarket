@@ -172,13 +172,14 @@ fun HomeTab(vm: AppVm, push: (Route) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("${debtors.size}", "الزبائن", Icons.Default.Person, "customers" in hidden, Modifier.weight(1f)) { push(Route.Main(1)) }
                 if (supOn) StatTile("${suppliers.size}", "الموردين", Icons.Default.Groups, "suppliers" in hidden, Modifier.weight(1f)) { push(Route.Main(2)) }
+                else StatTile("$custToday", "حركات الزبائن اليوم", Icons.Default.Person, "cust_today" in hidden, Modifier.weight(1f)) { push(Route.AllTx(false)) }
             }
         }
         item { StatTile(fmtMoney(custDebt), "ديون الزبائن", Icons.Default.Download, "cust_debt" in hidden, Modifier.fillMaxWidth()) { push(Route.Main(1)) } }
         if (supOn) item { StatTile(fmtMoney(supDebt), "ديون الموردين", Icons.Default.Download, "sup_debt" in hidden, Modifier.fillMaxWidth()) { push(Route.Main(2)) } }
         if (custExtra.isNotEmpty() && "cust_debt" !in hidden) item { Text("ديون الزبائن بعملات أخرى: $custExtra", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (supOn && supExtra.isNotEmpty() && "sup_debt" !in hidden) item { Text("ديون الموردين بعملات أخرى: $supExtra", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item {
+        if (supOn) item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("$custToday", "حركات الزبائن اليوم", Icons.Default.Person, "cust_today" in hidden, Modifier.weight(1f)) { push(Route.AllTx(false)) }
                 if (supOn) StatTile("$supToday", "حركات الموردين اليوم", Icons.Default.LocalShipping, "sup_today" in hidden, Modifier.weight(1f)) { push(Route.AllTx(true)) }
