@@ -51,7 +51,7 @@ fun PlanCard(vm: AppVm) {
     val lic by vm.license.collectAsStateWithLifecycle()
     val shop by vm.shop.collectAsStateWithLifecycle()
     val ok = !lic.known || lic.active
-    val planName = when (lic.plan) { "trial", "" -> "تجريبي"; "paid", "pro" -> "مدفوع"; else -> lic.plan }
+    val planName = when (lic.plan) { "trial", "" -> "تجريبي"; "paid", "pro", "custom", "1_month", "2_months", "1_year", "lifetime" -> "مدفوع"; else -> lic.plan }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(
             Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),

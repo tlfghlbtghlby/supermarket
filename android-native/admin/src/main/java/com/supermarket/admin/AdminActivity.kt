@@ -133,7 +133,7 @@ class AdminVm(app: Application) : AndroidViewModel(app) {
     fun refresh() = launch { load() }
 
     fun extend(owner: String, days: Int) = launch {
-        api.rpc("admin_set_license", buildJsonObject { put("p_owner", owner); put("p_days", days); put("p_plan", "paid") })
+        api.rpc("admin_set_license", buildJsonObject { put("p_owner", owner); put("p_days", days); put("p_plan", "custom") })
         load(); say("تم تمديد الاشتراك $days يوم")
     }
 
