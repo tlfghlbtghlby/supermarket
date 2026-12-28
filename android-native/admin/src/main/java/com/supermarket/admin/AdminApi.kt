@@ -86,7 +86,8 @@ class AdminApi(ctx: Context) {
             if (code !in 200..299) {
                 val j = try { json.parseToJsonElement(text).jsonObject } catch (_: Exception) { null }
                 if (j?.str("code") == "42501" || j?.str("message") == "forbidden") throw ApiErr(403, "هذا الحساب ليس حساب إدارة", forbidden = true)
-                throw ApiErr(code, "حدث خطأ، حاول مرة أخرى")
+                val why = (j?.str("message") ?: text).take(160)
+                throw ApiErr(code, "حدث خطأ ($code): $why")
             }
             return if (text.isBlank()) JsonNull else json.parseToJsonElement(text)
         } catch (e: IOException) {
