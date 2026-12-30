@@ -46,6 +46,18 @@ async function caller(req: Request): Promise<Caller | null> {
 const killSessions = async (id: string) => {
   try { await fetch(`${SB_URL}/auth/v1/admin/users/${id}/sessions`, { method: "DELETE", headers: adm }); } catch { /* ignore */ }
 };
+// Employee limit per shop: active employees <= licenses.max_employees (default 10, set from the admin app);
+// plus a hard cap on all accounts ever created (active or not), so unused accounts cannot pile up.
+const HARD_CAP = 60;
+const atLimit = async (owner: string): Promise<boolean> => {
+  const lr = await rest(`licenses?select=max_employees&owner_id=eq.${owner}&limit=1`);
+  const lj = lr.ok ? await lr.json() : [];
+  const max = Array.isArray(lj) && lj.length && Number.isInteger(lj[0].max_employees) ? lj[0].max_employees : 10;
+  const er = await rest(`employee_links?select=active&owner_id=eq.${owner}&limit=1000`);
+  const rows = er.ok ? await er.json() : [];
+  const list = Array.isArray(rows) ? rows : [];
+  return list.filter((r: { active: boolean }) => r.active).length >= max || list.length >= HARD_CAP;
+};
 const patchLink = async (id: string, body: Record<string, unknown>) => {
   const r = await rest(`employee_links?employee_id=eq.${id}`, { method: "PATCH", body: JSON.stringify(body), headers: { Prefer: "return=minimal" } });
   if (r.ok) return null;
@@ -71,6 +83,7 @@ Deno.serve(async (req) => {
     if (name.length < 1 || name.length > 80 || !phoneOk(phone)) return json({ error: "bad_input" }, 400);
     if (pw.length < 8 || pw.length > 72) return json({ error: "weak_password" }, 400);
     if (manager && !me.isOwner) return json({ error: "forbidden" }, 403);
+    if (await atLimit(me.owner)) return json({ error: "limit_reached" }, 409);
     const email = `emp-${crypto.randomUUID()}@employees.invalid`;
     const cu = await fetch(`${SB_URL}/auth/v1/admin/users`, {
       method: "POST", headers: adm,
@@ -126,6 +139,12 @@ Deno.serve(async (req) => {
   }
   if (action === "set_active") {
     if (acc === me.uid) return json({ error: "forbidden" }, 403);
+    if (p.active === true) {
+      // re-enabling counts against the limit only if this employee is currently inactive
+      const cur = await rest(`employee_links?select=active&employee_id=eq.${acc}&limit=1`);
+      const cj = cur.ok ? await cur.json() : [];
+      if (Array.isArray(cj) && cj.length && cj[0].active === false && await atLimit(me.owner)) return json({ error: "limit_reached" }, 409);
+    }
     const e = await patchLink(acc, { active: p.active === true });
     if (e) return json({ error: e }, 500);
     if (p.active !== true) await killSessions(acc);

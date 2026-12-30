@@ -58,6 +58,7 @@ private val Gray = Color(0xFF94A3B8)
 data class Shop(
     val owner: String, val code: String, val name: String, val ownerName: String, val phone: String, val email: String,
     val created: String, val telegram: Boolean, val plan: String, val expires: Instant?, val debtors: Int, val devices: Int, val lastActive: String?,
+    val maxEmployees: Int = 10, val employees: Int = 0,
 ) {
     val daysLeft: Long? get() = expires?.let { ChronoUnit.HOURS.between(Instant.now(), it).let { h -> if (h >= 0) (h + 23) / 24 else -((-h + 23) / 24) } }
     val login: String get() = if (email.startsWith("phone_")) email.removePrefix("phone_").removeSuffix("@supermarket.app") else email
@@ -70,6 +71,7 @@ private fun parseShop(o: JsonObject) = Shop(
     o.str("email") ?: "", o.str("created_at") ?: "", o.bool("telegram"), o.str("plan") ?: "",
     o.str("expires_at")?.let { try { Instant.parse(it) } catch (_: Exception) { try { java.time.OffsetDateTime.parse(it).toInstant() } catch (_: Exception) { null } } },
     o.int("debtors"), o.int("devices"), o.str("last_active"),
+    if (o.containsKey("max_employees")) o.int("max_employees") else 10, o.int("employees"),
 )
 
 private val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH).withZone(ZoneId.systemDefault())
@@ -135,6 +137,11 @@ class AdminVm(app: Application) : AndroidViewModel(app) {
     fun extend(owner: String, days: Int) = launch {
         api.rpc("admin_set_license", buildJsonObject { put("p_owner", owner); put("p_days", days); put("p_plan", "custom") })
         load(); say("تم تمديد الاشتراك $days يوم")
+    }
+
+    fun setMaxEmployees(owner: String, n: Int) = launch {
+        api.rpc("admin_set_max_employees", buildJsonObject { put("p_owner", owner); put("p_max", n) })
+        load(); say("تم حفظ حد الموظفين: $n")
     }
 
     fun endNow(owner: String) = launch {
@@ -427,6 +434,7 @@ private fun ShopDetail(vm: AdminVm, s: Shop) {
     var custom by remember { mutableStateOf("") }
     var confirmEnd by remember { mutableStateOf(false) }
     var resetPw by remember { mutableStateOf(false) }
+    var maxEmp by remember(s.owner, s.maxEmployees) { mutableStateOf(s.maxEmployees.toString()) }
     val d = s.daysLeft
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(s.name.ifBlank { "محل بدون اسم" }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -455,6 +463,13 @@ private fun ShopDetail(vm: AdminVm, s: Shop) {
         OutlinedButton(onClick = { confirmEnd = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Red), modifier = Modifier.fillMaxWidth()) { Text("إنهاء الاشتراك الآن") }
         HorizontalDivider()
         OutlinedButton(onClick = { resetPw = true }, modifier = Modifier.fillMaxWidth()) { Text("تعيين كلمة مرور جديدة لصاحب المحل") }
+        HorizontalDivider()
+        Text("الموظفون", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Info("الفعّالون الآن", "${s.employees} من ${s.maxEmployees}")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(maxEmp, { maxEmp = it.filter { c -> c.isDigit() }.take(3) }, label = { Text("الحد الأقصى لعدد الموظفين") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+            Button(onClick = { vm.setMaxEmployees(s.owner, maxEmp.toInt()) }, enabled = (maxEmp.toIntOrNull() ?: -1) in 0..500 && maxEmp.toInt() != s.maxEmployees) { Text("حفظ") }
+        }
         HorizontalDivider()
         Text("الأجهزة", fontWeight = FontWeight.Bold, fontSize = 17.sp)
         when {

@@ -461,7 +461,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         val owner = uid()
         try {
             api.insert("device_sessions", buildJsonObject {
-                put("owner_id", owner); put("device_id", deviceId); put("name", name); put("device_type", "android"); put("device_info", info)
+                put("owner_id", owner); put("device_id", deviceId); put("name", name); put("device_type", "MOBILE"); put("device_info", info)
             })
         } catch (_: Exception) { /* موجود مسبقاً */ }
         try { api.patch("device_sessions", "device_id", deviceId, buildJsonObject { put("last_active_at", nowIso()); put("name", name); if (reset) put("is_terminated", false) }) } catch (_: Exception) {}

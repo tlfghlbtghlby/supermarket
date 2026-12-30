@@ -98,8 +98,9 @@ Deno.serve(async (req) => {
     return json({ ok: true, sent, failed: tokens.length - sent, devices: tokens.length, send_error: true });
   }
   // 6) حذف الرموز الميتة
-  if (dead.length) {
-    await fetch(`${SB_URL}/rest/v1/push_tokens?device_id=in.(${dead.map((d) => `"${d.replace(/"/g, "")}"`).join(",")})`, { method: "DELETE", headers: sbHeaders });
+  // one request per dead token, with the value URL-encoded (never built into a filter list)
+  for (const d of dead) {
+    await fetch(`${SB_URL}/rest/v1/push_tokens?device_id=eq.${encodeURIComponent(d)}`, { method: "DELETE", headers: sbHeaders });
   }
   return json({ ok: true, sent, failed, devices: tokens.length });
 });

@@ -18,7 +18,8 @@ Deno.serve(async (req) => {
   let p: { code?: string; phone?: string; password?: string };
   try { p = await req.json(); } catch { return json({ error: "bad_input" }, 400); }
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "?";
+  // The client address: Cloudflare's own header first (a client cannot forge it), then the first forwarded hop.
+  const ip = (req.headers.get("cf-connecting-ip") ?? (req.headers.get("x-forwarded-for") ?? "").split(",")[0]).trim() || "?";
   const code = String(p.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const phone = String(p.phone ?? "").replace(/[\s-]/g, "");
   const password = String(p.password ?? "");
@@ -26,9 +27,12 @@ Deno.serve(async (req) => {
   if (!byCode && (!phone || !password)) return json({ error: "bad_input" }, 400);
   if (byCode && code.length !== 16) return json({ error: WRONG }, 401);
 
-  // حد المحاولات: لكل عنوان، ولكل رقم هاتف
-  for (const k of [`ip:${ip}`, byCode ? `code:${ip}` : `ph:${phone}`]) {
-    const t = await rpc("emp_throttle", { k });
+  // حد المحاولات: لكل عنوان، ولكل (رقم + عنوان) حتى لا يقفل غريبٌ حسابَ موظف، وحد عام أوسع لكل رقم ضد التخمين الموزع
+  const keys: [string, number][] = byCode
+    ? [[`ip:${ip}`, 8], [`code:${ip}`, 8]]
+    : [[`ip:${ip}`, 8], [`ph:${phone}:${ip}`, 8], [`phg:${phone}`, 40]];
+  for (const [k, lim] of keys) {
+    const t = await rpc("emp_throttle", { k, lim });
     if (!t.ok || (await t.json()) !== true) return json({ error: "too_many" }, 429);
   }
 
