@@ -113,7 +113,7 @@ fun SettingsScreen(vm: AppVm, onBack: () -> Unit, push: (Route) -> Unit) {
             SettingNav(Icons.Default.Devices, "الأجهزة المرتبطة", "الأجهزة التي تعمل بهذا الحساب", Green, onClick = page("devices"))
             SettingNav(Icons.Default.CloudOff, "الاستخدام بدون إنترنت", "كيف يعمل التطبيق عند انقطاع الإنترنت", Purple, onClick = page("offline"))
             SettingNav(Icons.Default.Lock, "تغيير كلمة المرور", "تحديث كلمة مرور الحساب", Orange, onClick = page("password"))
-            SettingNav(Icons.Default.Backup, "النسخ الاحتياطي والاستعادة", "حفظ نسخة من كل بياناتك", Teal, onClick = page("backup"))
+            if (vm.api.isManager) SettingNav(Icons.Default.Backup, "النسخ الاحتياطي والاستعادة", "حفظ نسخة من كل بياناتك", Teal, onClick = page("backup"))
             SettingNav(Icons.Default.DeleteSweep, "الحركات المحذوفة", "استرجاع حركات الزبائن أو الموردين المحذوفة خلال آخر ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(0)) }
             SettingNav(Icons.Default.PersonOff, "الزبائن المحذوفون", "استرجاع الزبون والحركات التي حُذفت معه خلال ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(1)) }
             if (supOn) SettingNav(Icons.Default.LocalShipping, "الموردون المحذوفون", "استرجاع المورد والحركات التي حُذفت معه خلال ${Config.TRASH_DAYS} يوماً", Orange) { push(Route.Trash(2)) }
@@ -233,7 +233,7 @@ fun SettingsPage(vm: AppVm, key: String, onBack: () -> Unit) {
         "devices" -> DevicesPage(vm, onBack)
         "offline" -> OfflinePage(onBack)
         "password" -> PasswordPage(vm, onBack)
-        "backup" -> BackupPage(vm, onBack)
+        "backup" -> if (vm.api.isManager) BackupPage(vm, onBack) else onBack()
         "notes" -> NotesPage(vm, onBack)
         "hide_home" -> HideHomePage(vm, onBack)
         "msg_templates" -> TemplatesPage(vm, onBack)
