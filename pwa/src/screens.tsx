@@ -356,7 +356,7 @@ export function SettingsScreen({ nav, onLogout }: { nav: Nav; onLogout: () => vo
     {owner && <Section title="الحساب والبيانات" sub="بيانات المحل، كلمة المرور والمحذوفات" icon="user" color="var(--blue)" open={open === 'acc'} setOpen={sec('acc')}>
       <Nav icon="edit" title="تعديل بيانات الحساب" sub="اسم المحل، صاحب المحل، الهاتف، العنوان، العملة" onClick={() => nav.push({ k: 'page', key: 'account' })} />
       <Nav icon="lock" title="تغيير كلمة المرور" sub="تحديث كلمة مرور الحساب" color="var(--orange)" onClick={() => nav.push({ k: 'page', key: 'password' })} />
-      <Nav icon="down" title="النسخ الاحتياطي والاستعادة" sub="حفظ نسخة من كل بياناتك واستعادتها" color="var(--teal)" onClick={() => nav.push({ k: 'page', key: 'backup' })} />
+      {api.isManager() && <Nav icon="down" title="النسخ الاحتياطي والاستعادة" sub="حفظ نسخة من كل بياناتك واستعادتها" color="var(--teal)" onClick={() => nav.push({ k: 'page', key: 'backup' })} />}
       <Nav icon="cloud" title="الاستخدام بدون إنترنت" sub="كيف يعمل التطبيق عند انقطاع الإنترنت" color="var(--purple)" onClick={() => nav.push({ k: 'page', key: 'offline' })} />
       <Nav icon="trash" title="الحركات المحذوفة" sub={`استرجاع المحذوفات خلال ${TRASH_DAYS} يوماً`} color="var(--green)" onClick={() => nav.push({ k: 'trash', kind: 0 })} />
       <Nav icon="user" title="الزبائن المحذوفون" color="var(--teal)" onClick={() => nav.push({ k: 'trash', kind: 1 })} />
@@ -427,7 +427,7 @@ export function SettingsPage({ pageKey, nav, onLogout }: { pageKey: string; nav:
     {pageKey === 'hide_home' && <div className="stack">{HOME_CARDS.map(([k, l]) => <Nav key={k} icon="eye" title={l} color="var(--purple)" right={<Toggle on={hidden.includes(k)} onChange={v => setPref('hide_home', (v ? [...hidden, k] : hidden.filter(x => x !== k)).join(','))} />} onClick={() => setPref('hide_home', (hidden.includes(k) ? hidden.filter(x => x !== k) : [...hidden, k]).join(','))} />)}</div>}
     {pageKey === 'inbox' && <Inbox />}
     {pageKey === 'templates' && <Templates />}
-    {pageKey === 'backup' && <BackupPage />}
+    {pageKey === 'backup' && api.isManager() && <BackupPage />}
     {pageKey === 'delete_account' && <DeleteAccount onLogout={onLogout} />}
     {pageKey === 'install' && <div className="stack">
       <div className="install"><b>آيفون (سفاري):</b><br />1. افتح الرابط في سفاري.<br />2. اضغط زر المشاركة (مربع وسهم للأعلى).<br />3. اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة».<br />يعمل التطبيق بعدها بملء الشاشة وبتخزين خاص به على جهازك.</div>
