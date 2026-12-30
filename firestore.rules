@@ -109,7 +109,7 @@ service cloud.firestore {
     // Debtors Collection
     match /debtors/{debtorId} {
       allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isOfficialAdmin());
-      allow list: if isSignedIn() && (request.auth.uid != null);
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isOfficialAdmin());
       allow create: if isSignedIn() && isValidId(debtorId) 
                     && incoming().id == debtorId 
                     && incoming().userId == request.auth.uid 
@@ -126,7 +126,7 @@ service cloud.firestore {
     // Transactions Collection
     match /transactions/{transactionId} {
       allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isOfficialAdmin());
-      allow list: if isSignedIn() && (request.auth.uid != null);
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isOfficialAdmin());
       allow create: if isSignedIn() && isValidId(transactionId) 
                     && incoming().id == transactionId 
                     && incoming().userId == request.auth.uid 
@@ -143,7 +143,7 @@ service cloud.firestore {
     // Store Settings Collection
     match /settings/{settingId} {
       allow get: if isSignedIn() && (settingId == request.auth.uid || (resource != null && resource.data.userId == request.auth.uid) || isOfficialAdmin() || resource == null);
-      allow list: if isSignedIn() && (request.auth.uid != null);
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isOfficialAdmin());
       allow create: if isSignedIn() && isValidId(settingId) 
                     && (settingId == request.auth.uid || isOfficialAdmin())
                     && incoming().userId == request.auth.uid 
@@ -159,7 +159,7 @@ service cloud.firestore {
     // Users Collection
     match /users/{userId} {
       allow get: if isSignedIn() && (userId == request.auth.uid || isOfficialAdmin());
-      allow list: if isSignedIn() && (request.auth.uid != null);
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isOfficialAdmin());
       allow create, update: if isSignedIn() && isValidId(userId) 
                             && (userId == request.auth.uid || isOfficialAdmin())
                             && incoming().uid == request.auth.uid 
