@@ -33,7 +33,7 @@ class AuthException(message: String) : Exception(message)
 private class Raw(val code: Int, val body: String, val headers: Headers)
 
 class Api(ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("auth", Context.MODE_PRIVATE)
+    private val prefs: android.content.SharedPreferences = SecureAuthPrefs(ctx.getSharedPreferences("auth", Context.MODE_PRIVATE))
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

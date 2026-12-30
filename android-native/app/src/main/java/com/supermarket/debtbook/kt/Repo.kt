@@ -488,7 +488,7 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
 
     suspend fun deleteAccount(password: String) {
         api.verifyPassword(password)
-        api.fn("telegram", buildJsonObject { put("action", "delete_account"); put("confirm", "DELETE") }).let {
+        api.fn("telegram", buildJsonObject { put("action", "delete_account"); put("confirm", "DELETE"); put("password", password) }).let {
             if (it.s("error").isNotEmpty()) throw ApiException(500, "x", "تعذر حذف الحساب، حاول لاحقاً")
         }
     }
@@ -500,7 +500,10 @@ class Repo(val db: AppDb, private val api: Api, private val engine: SyncEngine) 
         val root = Json.parseToJsonElement(text).jsonObject
         if (root.s("app") != "debtbook") throw IllegalArgumentException("هذا الملف ليس نسخة احتياطية من التطبيق")
         val owner = owner()
-        val sameAccount = root.s("owner") == owner
+        // النسخة تُسترجع فقط إلى الحساب الذي خرجت منه (حساب المحل أو حساب الموظف نفسه)
+        val from = root.s("owner")
+        if (from.isEmpty() || (from != owner && from != api.userId)) throw IllegalArgumentException("هذه النسخة خرجت من حساب آخر، لا يمكن استرجاعها في هذا الحساب")
+        val sameAccount = true
         val map = HashMap<String, String>()
         fun nid(old: String): String = if (sameAccount) old else map.getOrPut(old) { UUID.randomUUID().toString() }
         fun arr(k: String) = (root[k] as? JsonArray)?.map { it.jsonObject } ?: emptyList()

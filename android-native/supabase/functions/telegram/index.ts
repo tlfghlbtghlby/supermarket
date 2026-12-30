@@ -109,6 +109,14 @@ async function handleApp(req: Request) {
 
   if (body.action === "delete_account") {
     if (body.confirm !== "DELETE") return json({ error: "bad_request" }, 400);
+    // the password is checked here on the server too (a stolen login token alone is not enough)
+    const pw = typeof body.password === "string" ? body.password : "";
+    const email = u.user.email ?? "";
+    if (!pw || !email) return json({ error: "password_required" }, 400);
+    const chk = await fetch(`${BASE}/auth/v1/token?grant_type=password`, {
+      method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: pw }),
+    });
+    if (!chk.ok) return json({ error: "wrong_password" }, 403);
     const { error: de } = await admin.auth.admin.deleteUser(uid);
     if (de) return json({ error: "failed" }, 500);
     return json({ ok: true });
