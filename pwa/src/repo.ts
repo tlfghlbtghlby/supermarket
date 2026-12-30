@@ -198,7 +198,7 @@ export async function setWhatsappTemplate(msg: string) {
 }
 export async function deleteAccount(password: string) {
   await api.verifyPassword(password)
-  const r = await api.fn('telegram', { action: 'delete_account', confirm: 'DELETE' })
+  const r = await api.fn('telegram', { action: 'delete_account', confirm: 'DELETE', password })
   if (r?.error) throw new Error('delete_failed')
 }
 
@@ -219,7 +219,10 @@ export async function importBackup(text: string): Promise<number> {
   ensureWritable()
   let root: any; try { root = JSON.parse(text) } catch { throw new Error('الملف غير صالح') }
   if (root?.app !== 'debtbook') throw new Error('هذا الملف ليس نسخة احتياطية من التطبيق')
-  const owner = uid(), same = root.owner === owner, map = new Map<string, string>()
+  const owner = uid(), map = new Map<string, string>()
+  // النسخة تُسترجع فقط إلى الحساب الذي خرجت منه
+  if (typeof root.owner !== 'string' || !root.owner || (root.owner !== owner && root.owner !== api.userId())) throw new Error('هذه النسخة خرجت من حساب آخر، لا يمكن استرجاعها في هذا الحساب')
+  const same = true
   const nid = (o: string) => (same ? o : map.get(o) ?? (map.set(o, uuid()), map.get(o)!))
   const arr = (k: string): any[] => (Array.isArray(root[k]) ? root[k] : [])
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
